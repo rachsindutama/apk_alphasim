@@ -106,3 +106,4 @@ ALPHASIM **tidak memakai bingkai bawaan** — semua bingkai berasal dari file PN
 | **Layar HUD meredup otomatis** | Fitur *auto-dimming* aktif setelah 15 detik tanpa input untuk hemat baterai; tekan tombol apa saja untuk menyala normal. |
 | **Server terasa berhenti saat jepret** | Fitur prioritas kamera (*PauseCheck*) sengaja menahan transfer sebentar saat kamera mengambil foto atau merekam video agar shutter tetap cepat. |
 | **File diag / crash log** | Cek file `/ALPHASIM/LOG.TXT` di SD Card. |
+

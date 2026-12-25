@@ -14,7 +14,7 @@
 | Info | Detail |
 | :--- | :--- |
 | **Package** | `com.alphasim.app` |
-| **Versi** | `1.16.1` (`versionCode 84`) |
+| **Versi** | `1.16.2` (`versionCode 85`) |
 | **Target Kamera** | Sony A7II (diuji di firmware Android 2.3.7 / API 10) |
 | **APK Siap Pasang** | [`app/ALPHASIM.apk`](app/ALPHASIM.apk) |
 | **Dokumentasi** | [Tutorial Lengkap](docs/TUTORIAL.md) · [Riwayat Update (Changelog)](CHANGELOG.md) |
@@ -78,7 +78,9 @@ SDCARD/
 
 ---
 
-## Update Terbaru (`v1.16.1`)
+## Update Terbaru (`v1.16.2`)
+
+- **Optimasi performa besar di Sony A7II:** hapus 38 `shadowRadius` software blur di layout XML, lazy-init `CameraWifiHelper`, hapus I/O duplikat startup, throttle scan SD 5 detik khusus tab aktif, cache state `refreshMenu()`, dan pangkas repaint ganda.
 
 - Rebrand menyeluruh ke **`ALPHASIM`** (`com.alphasim.app`, `AlphaSimActivity`, `AlphaSimTheme`, prefs `alphasim`, folder SD `ALPHASIM/`).
 - Logo vektor SVG baru ([`app/logo_alphasim.svg`](app/logo_alphasim.svg)) dengan ikon anti-aliased multi-density (`96` / `144` / `192 px`).

@@ -104,6 +104,21 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private final View[] menuTabWraps = new View[7];
     private final TextView[] menuTabs = new TextView[7];
     private final View[] menuTabLines = new View[7];
+    private final int[] lastTabWrapBg = new int[7];
+    private final int[] lastTabTextCol = new int[7];
+    private final int[] lastTabLineBg = new int[7];
+    private final int[] lastRowVis = new int[MENU_WINDOW];
+    private final int[] lastRowBg = new int[MENU_WINDOW];
+    private final int[] lastRowAccentBg = new int[MENU_WINDOW];
+    private final int[] lastRowLabelCol = new int[MENU_WINDOW];
+    private final int[] lastRowValCol = new int[MENU_WINDOW];
+    private final String[] lastRowLabel = new String[MENU_WINDOW];
+    private final String[] lastRowVal = new String[MENU_WINDOW];
+    private String lastFooterHint;
+    private boolean customLutsLoaded;
+    private long lastSdLutScanMs;
+    private long lastSdFrameScanMs;
+    private static final long SD_SCAN_THROTTLE_MS = 5000L;
     private final View[] pickerRows = new View[MENU_WINDOW];
     private final View[] pickerAccents = new View[MENU_WINDOW];
     private final TextView[] pickerLabels = new TextView[MENU_WINDOW];
@@ -413,28 +428,23 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             menuTabWraps[i] = findViewById(tabWrapIds[i]);
             menuTabs[i] = (TextView) findViewById(tabIds[i]);
             menuTabLines[i] = findViewById(tabLineIds[i]);
+            if (menuTabs[i] != null && i < TAB_NAMES.length) menuTabs[i].setText(TAB_NAMES[i]);
+            lastTabWrapBg[i] = Integer.MIN_VALUE;
+            lastTabTextCol[i] = Integer.MIN_VALUE;
+            lastTabLineBg[i] = Integer.MIN_VALUE;
+        }
+        for (int i = 0; i < MENU_WINDOW; i++) {
+            lastRowVis[i] = Integer.MIN_VALUE;
+            lastRowBg[i] = Integer.MIN_VALUE;
+            lastRowAccentBg[i] = Integer.MIN_VALUE;
+            lastRowLabelCol[i] = Integer.MIN_VALUE;
+            lastRowValCol[i] = Integer.MIN_VALUE;
         }
         serverBadge = (TextView) findViewById(R.id.serverBadge);
         internalLuts = new InternalLuts(this);
         internalFrames = new InternalFrames(this);
         savedFrameFiles.clear();
         savedFrameFiles.addAll(internalFrames.listSaved());
-        wifiHelper = new CameraWifiHelper(this, new CameraWifiHelper.Listener() {
-            public void onStateChanged(int mode, boolean ready, String status, String ssid, String password, String ip) {
-                serverMode = mode;
-                serverWifiReady = ready;
-                serverStatus = status != null ? status : "Stopped";
-                serverSsid = ssid != null ? ssid : "-";
-                serverPass = password != null ? password : "-";
-                serverIp = ip != null ? ip : "";
-                refreshServerBadge();
-                if (menuOpen) refreshMenu();
-            }
-
-            public void onLog(String msg) {
-                log(msg);
-            }
-        });
         picker = (TextView) findViewById(R.id.picker);
         int[] rowIds = {R.id.pickerRow0, R.id.pickerRow1, R.id.pickerRow2, R.id.pickerRow3, R.id.pickerRow4};
         int[] accentIds = {R.id.pickerAccent0, R.id.pickerAccent1, R.id.pickerAccent2, R.id.pickerAccent3, R.id.pickerAccent4};
@@ -502,6 +512,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             library = new FilmLibrary(getAssets());
             List<FilmLibrary.Film> savedCustom = internalLuts.loadSaved();
             if (!savedCustom.isEmpty()) library.setCustom(savedCustom);
+            customLutsLoaded = true;
         } catch (IOException e) {
             message.setText("Could not load films: " + e);
         }
@@ -529,7 +540,10 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         startShooting();
         // SD /LUTS/ is NEVER auto-saved to internal camera memory; load only LUTs already saved by user.
         if (library != null && internalLuts != null) {
-            library.setCustom(internalLuts.loadSaved());
+            if (!customLutsLoaded) {
+                library.setCustom(internalLuts.loadSaved());
+                customLutsLoaded = true;
+            }
             if (pendingFilmKey != null) {
                 FilmLibrary.Film f = matchPendingCustomFilm();
                 clearPendingCustom();
@@ -576,7 +590,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         applyFramingGuide();
         refreshAll();
         handler.removeCallbacks(poll);
-        handler.postDelayed(poll, 2500);
+        handler.postDelayed(poll, 4000);
         resetIdleTimer();
     }
 
@@ -2169,12 +2183,21 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 ? Math.max(0, savedCustom.indexOf(film))
                 : Math.min(manageLutIdx, Math.max(0, savedCustom.size() - 1));
         clearPendingConfirm();
-        refreshSdLutListAsync();
-        reloadSavedFrames();
-        refreshSdFrameListAsync();
+        maybeRefreshTabSdData();
         if (menuRow == ROW_LUT_IMPORT) scheduleSdPreview();
         else clearSdPreview();
         refreshMenu();
+    }
+
+    private void maybeRefreshTabSdData() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (menuTab == 1 && (sdLutFiles.isEmpty() || now - lastSdLutScanMs > SD_SCAN_THROTTLE_MS)) {
+            lastSdLutScanMs = now;
+            refreshSdLutListAsync();
+        } else if (menuTab == 5 && (sdFrameFiles.isEmpty() || now - lastSdFrameScanMs > SD_SCAN_THROTTLE_MS)) {
+            lastSdFrameScanMs = now;
+            refreshSdFrameListAsync();
+        }
     }
 
     private void closeMenu() {
@@ -2193,6 +2216,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             menuTabRow = TAB_ROWS[menuTab].length - 1;
         }
         syncMenuRow();
+        maybeRefreshTabSdData();
         if (menuRow == ROW_LUT_IMPORT) scheduleSdPreview();
         else clearSdPreview();
         refreshMenu();
@@ -2396,6 +2420,26 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         refreshMenu();
     }
 
+    private void ensureWifiHelper() {
+        if (wifiHelper != null) return;
+        wifiHelper = new CameraWifiHelper(this, new CameraWifiHelper.Listener() {
+            public void onStateChanged(int mode, boolean ready, String status, String ssid, String password, String ip) {
+                serverMode = mode;
+                serverWifiReady = ready;
+                serverStatus = status != null ? status : "Stopped";
+                serverSsid = ssid != null ? ssid : "-";
+                serverPass = password != null ? password : "-";
+                serverIp = ip != null ? ip : "";
+                refreshServerBadge();
+                if (menuOpen) refreshMenu();
+            }
+
+            public void onLog(String msg) {
+                log(msg);
+            }
+        });
+    }
+
     private void setServerMode(int mode) {
         if (mode == CameraWifiHelper.MODE_OFF) {
             stopFileServer();
@@ -2404,6 +2448,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             refreshMenu();
             return;
         }
+        ensureWifiHelper();
         if (fileServer == null) {
             File framesDir = internalFrames != null
                     ? internalFrames.getInternalDir()
@@ -2601,7 +2646,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             showMessage("File Server is OFF (turn File Server row)");
             return;
         }
-        if (wifiHelper != null) wifiHelper.refreshInfo();
+        ensureWifiHelper();
+        wifiHelper.refreshInfo();
         if (serverIp.length() > 0 && fileServer != null && fileServer.isRunning()) {
             showMessage("Open http://" + serverIp + ":" + fileServer.getPort() + " (Read-only)", 4000L);
         } else {
@@ -2945,7 +2991,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             confirmYesBtn.setTextColor(confirmChoiceYes ? 0xFF0B0D10 : 0x99FFFFFF);
             confirmYesBtn.setBackgroundResource(confirmChoiceYes ? R.drawable.hud_confirm_btn_yes : R.drawable.hud_confirm_btn_idle);
         }
-        repaintSoon();
+        if (root != null) root.invalidate();
     }
 
     private void cancelConfirm(boolean announce) {
@@ -3319,99 +3365,143 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         }
     };
 
+    private String computeMenuRowValue(int row, String brand, int brandsCount, FilmLibrary.Film highlightedFilm, List<FilmLibrary.Film> filmList) {
+        switch (row) {
+            case ROW_BRAND:
+                return brand + "   (" + (menuBrand + 1) + "/" + brandsCount + ")";
+            case ROW_FILM:
+                if (filmList == null || filmList.isEmpty() || highlightedFilm == null) return "-";
+                int filmIdx = Math.min(menuFilm, filmList.size() - 1);
+                return highlightedFilm.name + "  " + stars(highlightedFilm) + (isFavourite(highlightedFilm) ? " \u2665" : "")
+                        + "   (" + (filmIdx + 1) + "/" + filmList.size() + ")";
+            case ROW_FAV:
+                return highlightedFilm == null ? "-"
+                        : (isFavourite(highlightedFilm) ? "\u2665 Saved in Favourites" : "Off  (turn to mark \u2665)");
+            case ROW_FAV_FILTER:
+                return favOnly ? "On  (" + favourites.size() + " \u2665, Rear dial)" : "Off  (Rear dial = Aperture)";
+            case ROW_STRENGTH:
+                return strength + "%";
+            case ROW_LUT_PICK: {
+                List<FilmLibrary.Film> savedCustom = library.byBrand(CustomLuts.BRAND);
+                FilmLibrary.Film managedTarget = currentManagedCustomLut();
+                return managedTarget == null ? "None saved"
+                        : managedTarget.name + "  (" + (manageLutIdx + 1) + "/" + savedCustom.size() + ")";
+            }
+            case ROW_LUT_IMPORT:
+                if (sdLutFiles.isEmpty()) return "No files in SD /LUTS/";
+                if (sdImportIdx >= 0 && sdImportIdx < sdLutFiles.size()) {
+                    return sdLutFiles.get(sdImportIdx).getName() + " (" + (sdImportIdx + 1) + "/" + sdLutFiles.size() + ")";
+                }
+                return "Import ALL SD (" + sdLutFiles.size() + " files)";
+            case ROW_LUT_DELETE: {
+                FilmLibrary.Film delTarget = film != null ? film : currentManagedCustomLut();
+                return delTarget == null ? "-" : "[" + delTarget.brand + "] " + delTarget.name;
+            }
+            case ROW_BRAND_DELETE: {
+                String delBrandName = (film != null && film.brand != null) ? film.brand : CustomLuts.BRAND;
+                int delBrandCount = library.byBrand(delBrandName).size();
+                return delBrandCount == 0 ? "Empty" : delBrandName + " (" + delBrandCount + " films)";
+            }
+            case ROW_BUILTIN_RESTORE:
+                return hiddenFilms.isEmpty() ? "All active" : "Restore " + hiddenFilms.size() + " removed";
+            case ROW_WB:
+                return wbModes.isEmpty() ? "n/a" : wbLabel(wbMode, kelvin);
+            case ROW_KELVIN:
+                return WB_KELVIN.equals(wbMode) ? kelvin + "K" : "off  (turn to use Kelvin)";
+            case ROW_DRIVE:
+                return driveMenuLabel();
+            case ROW_FMODE:
+                return focusModeLabel();
+            case ROW_FAREA:
+                return !focusAreaOpts.isEmpty() ? focusAreaOpts.get(currentFocusAreaIndex()).menuLabel
+                        : focusAreaMenuLabel(focusArea, focusSpotSize);
+            case ROW_TRACKING:
+                return trackingActive ? "Tracking (Locked)" : trackingEnabled ? "On  (Centre = track)" : "Off";
+            case ROW_METER:
+                return meteringMenuLabel(meteringMode);
+            case ROW_GUIDE:
+                return GUIDE_NAMES[framingGuideMode];
+            case ROW_DRO:
+                return droLabel();
+            case ROW_HALATION:
+                return halation ? "On" : "Off";
+            case ROW_GRAIN:
+                return grain == GRAIN_AUTO ? "Auto  (by film speed: " + GRAIN_NAMES[grainFor(film)] + ")" : GRAIN_NAMES[grain];
+            case ROW_SIZE:
+                return largeCopy ? "Large  (3000 px, slow)" : "Small  (1500 px, fast)";
+            case ROW_RAW:
+                return rawModes.isEmpty() ? "n/a" : rawLabel(rawMode.length() > 0 ? rawMode : rawModes.get(0));
+            case ROW_FRAME_PICK:
+                return currentFrameLabel();
+            case ROW_FRAME_IMPORT:
+                if (sdFrameFiles.isEmpty()) return "None in /FRAMES/";
+                int fIdx = Math.min(sdFrameImportIdx, sdFrameFiles.size() - 1);
+                return sdFrameFiles.get(fIdx).getName() + " (" + (fIdx + 1) + "/" + sdFrameFiles.size() + ")";
+            case ROW_FRAME_DELETE:
+                return (webFrameId != null && webFrameId.startsWith("custom:"))
+                        ? InternalFrames.displayName(webFrameId.substring(7)) : "-";
+            case ROW_SRV_TOGGLE:
+                return serverMode == CameraWifiHelper.MODE_OFF ? "Off" : "On";
+            case ROW_SRV_MODE:
+                return serverPreferredMode == CameraWifiHelper.MODE_HOTSPOT ? "Hotspot (AP)" : "Wi-Fi LAN";
+            case ROW_SRV_SSID:
+                return serverSsid;
+            case ROW_SRV_PASS:
+                return serverPass;
+            case ROW_SRV_URL:
+                return serverUrlLabel();
+            default:
+                return "-";
+        }
+    }
+
     private void refreshMenu() {
+        int panelVis = menuOpen ? View.VISIBLE : View.GONE;
         if (!menuOpen && pickerPanel.getVisibility() != View.GONE) repaintSoon();
-        pickerPanel.setVisibility(menuOpen ? View.VISIBLE : View.GONE);
-        if (focusBox != null) focusBox.setVisibility(menuOpen || playback || cleanHud ? View.GONE : View.VISIBLE);
+        if (pickerPanel.getVisibility() != panelVis) pickerPanel.setVisibility(panelVis);
+        if (focusBox != null) {
+            int fbVis = (menuOpen || playback || cleanHud) ? View.GONE : View.VISIBLE;
+            if (focusBox.getVisibility() != fbVis) focusBox.setVisibility(fbVis);
+        }
         if (!menuOpen) return;
-        List<String> brands = menuBrands();
-        menuBrand = Math.min(menuBrand, brands.size() - 1);
-        String brand = brands.get(menuBrand);
-        List<FilmLibrary.Film> list = menuFilms(brand);
-        String filmValue;
+
+        String brand = null;
+        int brandsCount = 0;
+        List<FilmLibrary.Film> filmList = null;
         FilmLibrary.Film highlightedFilm = film;
-        if (list.isEmpty()) {
-            filmValue = "-";
-        } else {
-            int filmIdx = Math.min(menuFilm, list.size() - 1);
-            highlightedFilm = list.get(filmIdx);
-            filmValue = highlightedFilm.name + "  " + stars(highlightedFilm) + (isFavourite(highlightedFilm) ? " \u2665" : "")
-                    + "   (" + (filmIdx + 1) + "/" + list.size() + ")";
+        if (menuTab == 0) {
+            List<String> brands = menuBrands();
+            brandsCount = brands.size();
+            menuBrand = Math.min(menuBrand, brandsCount - 1);
+            brand = brands.get(menuBrand);
+            filmList = menuFilms(brand);
+            if (!filmList.isEmpty()) {
+                highlightedFilm = filmList.get(Math.min(menuFilm, filmList.size() - 1));
+            }
         }
-        String favValue = highlightedFilm == null ? "-"
-                : (isFavourite(highlightedFilm) ? "\u2665 Saved in Favourites" : "Off  (turn to mark \u2665)");
-        String favFilterValue = favOnly
-                ? "On  (" + favourites.size() + " \u2665, Rear dial)"
-                : "Off  (Rear dial = Aperture)";
-        List<FilmLibrary.Film> savedCustom = library.byBrand(CustomLuts.BRAND);
-        FilmLibrary.Film managedTarget = currentManagedCustomLut();
-        String managedVal = managedTarget == null ? "None saved"
-                : managedTarget.name + "  (" + (manageLutIdx + 1) + "/" + savedCustom.size() + ")";
-        String importVal;
-        if (sdLutFiles.isEmpty()) {
-            importVal = "No files in SD /LUTS/";
-        } else if (sdImportIdx >= 0 && sdImportIdx < sdLutFiles.size()) {
-            importVal = sdLutFiles.get(sdImportIdx).getName() + " (" + (sdImportIdx + 1) + "/" + sdLutFiles.size() + ")";
-        } else {
-            importVal = "Import ALL SD (" + sdLutFiles.size() + " files)";
+
+        if (pickerTitleBar != null && pickerTitleBar.getVisibility() != View.GONE) {
+            pickerTitleBar.setVisibility(View.GONE);
         }
-        FilmLibrary.Film delTarget = film != null ? film : managedTarget;
-        String delVal = delTarget == null ? "-" : "[" + delTarget.brand + "] " + delTarget.name;
-        String delBrandName = (film != null && film.brand != null) ? film.brand : CustomLuts.BRAND;
-        int delBrandCount = library.byBrand(delBrandName).size();
-        String delBrandVal = delBrandCount == 0 ? "Empty" : delBrandName + " (" + delBrandCount + " films)";
-        String restoreVal = hiddenFilms.isEmpty() ? "All active" : "Restore " + hiddenFilms.size() + " removed";
-        String[] values = {
-            brand + "   (" + (menuBrand + 1) + "/" + brands.size() + ")",
-            filmValue,
-            favValue,
-            favFilterValue,
-            strength + "%",
-            managedVal,
-            importVal,
-            delVal,
-            delBrandVal,
-            restoreVal,
-            wbModes.isEmpty() ? "n/a" : wbLabel(wbMode, kelvin),
-            WB_KELVIN.equals(wbMode) ? kelvin + "K" : "off  (turn to use Kelvin)",
-            driveMenuLabel(),
-            focusModeLabel(),
-            !focusAreaOpts.isEmpty() ? focusAreaOpts.get(currentFocusAreaIndex()).menuLabel
-                    : focusAreaMenuLabel(focusArea, focusSpotSize),
-            trackingActive ? "Tracking (Locked)" : trackingEnabled ? "On  (Centre = track)" : "Off",
-            meteringMenuLabel(meteringMode),
-            GUIDE_NAMES[framingGuideMode],
-            droLabel(),
-            halation ? "On" : "Off",
-            grain == GRAIN_AUTO ? "Auto  (by film speed: " + GRAIN_NAMES[grainFor(film)] + ")" : GRAIN_NAMES[grain],
-            largeCopy ? "Large  (3000 px, slow)" : "Small  (1500 px, fast)",
-            rawModes.isEmpty() ? "n/a" : rawLabel(rawMode.length() > 0 ? rawMode : rawModes.get(0)),
-            currentFrameLabel(),
-            sdFrameFiles.isEmpty() ? "None in /FRAMES/"
-                    : sdFrameFiles.get(Math.min(sdFrameImportIdx, sdFrameFiles.size() - 1)).getName()
-                    + " (" + (Math.min(sdFrameImportIdx, sdFrameFiles.size() - 1) + 1) + "/" + sdFrameFiles.size() + ")",
-            (webFrameId != null && webFrameId.startsWith("custom:")) ? InternalFrames.displayName(webFrameId.substring(7)) : "-",
-            serverMode == CameraWifiHelper.MODE_OFF ? "Off" : "On",
-            serverPreferredMode == CameraWifiHelper.MODE_HOTSPOT ? "Hotspot (AP)" : "Wi-Fi LAN",
-            serverSsid,
-            serverPass,
-            serverUrlLabel(),
-        };
-        if (pickerTitleBar != null) pickerTitleBar.setVisibility(View.GONE);
         if (menuTabBar != null) {
-            menuTabBar.setVisibility(View.VISIBLE);
+            if (menuTabBar.getVisibility() != View.VISIBLE) menuTabBar.setVisibility(View.VISIBLE);
             for (int t = 0; t < TAB_NAMES.length; t++) {
                 boolean activeTab = (t == menuTab);
                 boolean tabFocus = activeTab && (menuTabRow < 0);
-                if (menuTabWraps[t] != null) {
-                    menuTabWraps[t].setBackgroundColor(tabFocus ? 0x44F2C46B : activeTab ? 0x1FF2C46B : 0x00000000);
+                int wrapBg = tabFocus ? 0x44F2C46B : activeTab ? 0x1FF2C46B : 0x00000000;
+                int textCol = activeTab ? 0xFFFFCF6E : 0xB8FFFFFF;
+                int lineBg = activeTab ? 0xFFFFCF6E : 0x00000000;
+                if (menuTabWraps[t] != null && lastTabWrapBg[t] != wrapBg) {
+                    lastTabWrapBg[t] = wrapBg;
+                    menuTabWraps[t].setBackgroundColor(wrapBg);
                 }
-                if (menuTabs[t] != null) {
-                    menuTabs[t].setText(TAB_NAMES[t]);
-                    menuTabs[t].setTextColor(activeTab ? 0xFFFFCF6E : 0xB8FFFFFF);
+                if (menuTabs[t] != null && lastTabTextCol[t] != textCol) {
+                    lastTabTextCol[t] = textCol;
+                    menuTabs[t].setTextColor(textCol);
                 }
-                if (menuTabLines[t] != null) {
-                    menuTabLines[t].setBackgroundColor(activeTab ? 0xFFFFCF6E : 0x00000000);
+                if (menuTabLines[t] != null && lastTabLineBg[t] != lineBg) {
+                    lastTabLineBg[t] = lineBg;
+                    menuTabLines[t].setBackgroundColor(lineBg);
                 }
             }
         }
@@ -3419,27 +3509,55 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         for (int rowIdx = 0; rowIdx < MENU_WINDOW; rowIdx++) {
             if (pickerRows[rowIdx] == null) continue;
             if (rowIdx >= tabRows.length) {
-                pickerRows[rowIdx].setVisibility(View.GONE);
+                if (lastRowVis[rowIdx] != View.GONE) {
+                    lastRowVis[rowIdx] = View.GONE;
+                    pickerRows[rowIdx].setVisibility(View.GONE);
+                }
                 continue;
             }
             int i = tabRows[rowIdx];
             boolean sel = (rowIdx == menuTabRow);
-            pickerRows[rowIdx].setVisibility(View.VISIBLE);
-            pickerRows[rowIdx].setBackgroundColor(sel ? 0x29F2C46B : 0x00000000);
-            if (pickerAccents[rowIdx] != null) {
-                pickerAccents[rowIdx].setBackgroundColor(sel ? 0xFFFFCF6E : 0x00000000);
+            int rowBg = sel ? 0x29F2C46B : 0x00000000;
+            int accBg = sel ? 0xFFFFCF6E : 0x00000000;
+            int lblCol = sel ? 0xFFFFFFFF : 0xD1E6EBF2;
+            String lbl = MENU_ROWS[i];
+            String rawVal = computeMenuRowValue(i, brand, brandsCount, highlightedFilm, filmList);
+            boolean showArrows = sel && !isNoArrowRow(i);
+            String valText = showArrows ? "\u2039  " + rawVal + "  \u203a" : rawVal;
+            int valColor = sel ? 0xFFFFCF6E
+                    : (i == ROW_SRV_TOGGLE && serverMode != CameraWifiHelper.MODE_OFF) ? 0xFF6EE7B7
+                    : 0xFFFFFFFF;
+            if (lastRowVis[rowIdx] != View.VISIBLE) {
+                lastRowVis[rowIdx] = View.VISIBLE;
+                pickerRows[rowIdx].setVisibility(View.VISIBLE);
+            }
+            if (lastRowBg[rowIdx] != rowBg) {
+                lastRowBg[rowIdx] = rowBg;
+                pickerRows[rowIdx].setBackgroundColor(rowBg);
+            }
+            if (pickerAccents[rowIdx] != null && lastRowAccentBg[rowIdx] != accBg) {
+                lastRowAccentBg[rowIdx] = accBg;
+                pickerAccents[rowIdx].setBackgroundColor(accBg);
             }
             if (pickerLabels[rowIdx] != null) {
-                pickerLabels[rowIdx].setText(MENU_ROWS[i]);
-                pickerLabels[rowIdx].setTextColor(sel ? 0xFFFFFFFF : 0xD1E6EBF2);
+                if (!lbl.equals(lastRowLabel[rowIdx])) {
+                    lastRowLabel[rowIdx] = lbl;
+                    pickerLabels[rowIdx].setText(lbl);
+                }
+                if (lastRowLabelCol[rowIdx] != lblCol) {
+                    lastRowLabelCol[rowIdx] = lblCol;
+                    pickerLabels[rowIdx].setTextColor(lblCol);
+                }
             }
             if (pickerValues[rowIdx] != null) {
-                boolean showArrows = sel && !isNoArrowRow(i);
-                pickerValues[rowIdx].setText(showArrows ? "\u2039  " + values[i] + "  \u203a" : values[i]);
-                int valColor = sel ? 0xFFFFCF6E
-                        : (i == ROW_SRV_TOGGLE && serverMode != CameraWifiHelper.MODE_OFF) ? 0xFF6EE7B7
-                        : 0xFFFFFFFF;
-                pickerValues[rowIdx].setTextColor(valColor);
+                if (!valText.equals(lastRowVal[rowIdx])) {
+                    lastRowVal[rowIdx] = valText;
+                    pickerValues[rowIdx].setText(valText);
+                }
+                if (lastRowValCol[rowIdx] != valColor) {
+                    lastRowValCol[rowIdx] = valColor;
+                    pickerValues[rowIdx].setTextColor(valColor);
+                }
             }
         }
         String hint;
@@ -3465,7 +3583,10 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         else if (menuRow == ROW_SRV_URL) hint = "Centre: QR Code Web URL";
         else if (menuRow == ROW_SRV_SSID || menuRow == ROW_SRV_PASS) hint = "Info Wi-Fi File Server";
         else hint = "Dials: tab   \u25b2/\u25bc: row   \u25c0/\u25b6/Wheel: change   Fn: close";
-        if (pickerFooter != null) pickerFooter.setText(hint);
+        if (pickerFooter != null && !hint.equals(lastFooterHint)) {
+            lastFooterHint = hint;
+            pickerFooter.setText(hint);
+        }
     }
 
     private static boolean isNoArrowRow(int row) {
@@ -3726,7 +3847,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 readExposure();
                 refreshBattery();
             }
-            handler.postDelayed(this, 2500);
+            handler.postDelayed(this, 4000);
         }
     };
 
@@ -5338,8 +5459,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private void repaintSoon() {
         root.invalidate();
         handler.removeCallbacks(repaint);
-        handler.postDelayed(repaint, 40);
-        handler.postDelayed(repaint, 140);
+        handler.postDelayed(repaint, 50);
     }
 
     private final Runnable repaint = new Runnable() {

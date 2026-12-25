@@ -4,6 +4,15 @@ Semua perubahan penting pada proyek **ALPHASIM** (`com.alphasim.app`) dicatat di
 
 ---
 
+## [1.16.2] — `versionCode 85` (2026-12-25)
+- **Optimasi Performa Besar untuk Sony A7II (Android 2.3.7 / API 10):**
+  - Menghapus seluruh `38` blur `android:shadowRadius` di [`app/res/layout/main.xml`](app/res/layout/main.xml) yang membebani rendering software Skia di setiap *full redraw*.
+  - Lazy-init `CameraWifiHelper` (baru diinisialisasi saat tab `SERVER` digunakan, bukan saat aplikasi dibuka).
+  - Menghilangkan pembacaan duplikat `internalLuts.loadSaved()` saat startup (`onCreate` + `onResume`).
+  - Memangkas scan SD Card berulang saat tekan `Fn`: `MY LUTS` dan `FRAMES` hanya di-scan saat tab dibuka dengan *throttle* 5 detik.
+  - Mengoptimalkan `refreshMenu()` agar hanya menghitung nilai baris pada tab aktif + *cache* teks/warna/visibilitas (nol `setBackgroundColor`/`setText`/`requestLayout` redundan per klik tombol).
+  - Memangkas repaint ganda di `repaintSoon()` & `refreshConfirmDialog()`, dan melonggarkan interval *idle poll* dari `2500 ms` ke `4000 ms`.
+
 ## [1.16.1] — `versionCode 84` (2026-12-25)
 - **Rebrand penuh ke `ALPHASIM`:**
   - Rename `FilmSimActivity.java` → `AlphaSimActivity.java`.
@@ -61,3 +70,4 @@ Semua perubahan penting pada proyek **ALPHASIM** (`com.alphasim.app`) dicatat di
 - **Kontrol Dial-First:** Roda Atas 1 = Shutter, Roda Atas 2 = Diafragma, Roda Belakang = ISO.
 - **Lock-on AF & Shutter Cepat:** tracking objek 3-tier + optimasi agar shutter langsung jepret saat fokus tercapai (minim *focus breathing*).
 - **Skrip Pendamping:** [`tools/xmp_to_cube.py`](tools/xmp_to_cube.py) untuk mengonversi preset `.xmp` Lightroom ke `.cube` 33-point.
+
