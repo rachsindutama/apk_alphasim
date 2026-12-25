@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- 3D Top Cap Gradient -->
+    <linearGradient id="topCapGrad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FF9756"/>
+      <stop offset="28%" stop-color="#FF8A4B"/>
+      <stop offset="76%" stop-color="#FF894C"/>
+      <stop offset="100%" stop-color="#FA9C5E"/>
+    </linearGradient>
+    <linearGradient id="topCapEdge" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#EA7C3E" stop-opacity="0.28"/>
+      <stop offset="16%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="84%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#EA7C3E" stop-opacity="0.28"/>
+    </linearGradient>
+
+    <!-- Front Rounded Orange Shell (smooth molded 3D gradient, no hard inner ring) -->
+    <linearGradient id="shellVertGrad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FFB982"/>
+      <stop offset="14%" stop-color="#FFB279"/>
+      <stop offset="52%" stop-color="#FFAC70"/>
+      <stop offset="82%" stop-color="#FFA059"/>
+      <stop offset="100%" stop-color="#F68B46"/>
+    </linearGradient>
+    <linearGradient id="shellSideGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#EC7F3F" stop-opacity="0.28"/>
+      <stop offset="5%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="15%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="85%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="95%" stop-color="#EC7F3F" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#DE7032" stop-opacity="0.34"/>
+    </linearGradient>
+    <radialGradient id="shellTopHighlight" cx="44%" cy="18%" r="62%">
+      <stop offset="0%" stop-color="#FFD0A8" stop-opacity="0.32"/>
+      <stop offset="55%" stop-color="#FFB278" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#E87735" stop-opacity="0.16"/>
+    </radialGradient>
+
+    <filter id="bevelBlur" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="11"/>
+    </filter>
+    <filter id="softRingShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+
+    <!-- Inner Rainbow Plate Horizontal Gradient (exact measured stops) -->
+    <linearGradient id="rainbowGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#FF7300"/>
+      <stop offset="11%" stop-color="#FF7304"/>
+      <stop offset="21%" stop-color="#F8715B"/>
+      <stop offset="31%" stop-color="#EE6B97"/>
+      <stop offset="41%" stop-color="#E068CC"/>
+      <stop offset="50%" stop-color="#D661FF"/>
+      <stop offset="60%" stop-color="#B271FF"/>
+      <stop offset="70%" stop-color="#8985FE"/>
+      <stop offset="80%" stop-color="#5C95FE"/>
+      <stop offset="91%" stop-color="#02A6FF"/>
+      <stop offset="100%" stop-color="#00A8FF"/>
+    </linearGradient>
+
+    <!-- 3D Metallic Silver/White Outer Lens Ring (even bright face + crisp uniform rounded bevel) -->
+    <radialGradient id="silverRingGrad" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#DFDFDF"/>
+      <stop offset="78%" stop-color="#DCDCDC"/>
+      <stop offset="87%" stop-color="#D7D7D7"/>
+      <stop offset="93%" stop-color="#BEBEBE"/>
+      <stop offset="97%" stop-color="#9A9A9A"/>
+      <stop offset="100%" stop-color="#767676"/>
+    </radialGradient>
+    <linearGradient id="silverTopGlow" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="48%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.06"/>
+    </linearGradient>
+
+    <!-- Soft groove shadow hugging the inner lens dome -->
+    <radialGradient id="lensGrooveGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="88%" stop-color="#282828" stop-opacity="0.45"/>
+      <stop offset="95%" stop-color="#282828" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#282828" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- 3D Dark Gray Convex Inner Lens Dome (smooth centered-top highlight matching source) -->
+    <radialGradient id="lensDomeGrad" cx="50%" cy="50%" r="56%" fx="45%" fy="29%">
+      <stop offset="0%" stop-color="#727272"/>
+      <stop offset="22%" stop-color="#646464"/>
+      <stop offset="44%" stop-color="#535353"/>
+      <stop offset="68%" stop-color="#454545"/>
+      <stop offset="88%" stop-color="#3E3E3E"/>
+      <stop offset="100%" stop-color="#343434"/>
+    </radialGradient>
+
+    <clipPath id="frontShellClip">
+      <rect x="81" y="108" width="862" height="864" rx="180" ry="180"/>
+    </clipPath>
+    <clipPath id="rainbowClip">
+      <rect x="173" y="206" width="678" height="667" rx="72" ry="72"/>
+    </clipPath>
+  </defs>
+
+  <!-- Layer 1: 3D Extruded Top Cap (tangent smoothly to front shell shoulders) -->
+  <path d="M 304 52
+           L 720 52
+           C 758 52 786 64 812 88
+           C 842 115 868 148 892 184
+           L 914 252
+           L 110 252
+           L 132 184
+           C 156 148 182 115 212 88
+           C 238 64 266 52 304 52 Z"
+        fill="url(#topCapGrad)"/>
+  <path d="M 304 52
+           L 720 52
+           C 758 52 786 64 812 88
+           C 842 115 868 148 892 184
+           L 914 252
+           L 110 252
+           L 132 184
+           C 156 148 182 115 212 88
+           C 238 64 266 52 304 52 Z"
+        fill="url(#topCapEdge)"/>
+
+  <!-- Layer 2: Front Rounded Orange Housing (velvety molded 3D bevel) -->
+  <g clip-path="url(#frontShellClip)">
+    <rect x="81" y="108" width="862" height="864" rx="180" ry="180" fill="url(#shellVertGrad)"/>
+    <rect x="81" y="108" width="862" height="864" rx="180" ry="180" fill="url(#shellSideGrad)"/>
+    <rect x="81" y="108" width="862" height="864" rx="180" ry="180" fill="url(#shellTopHighlight)"/>
+    <!-- Soft blurred outer bevel shading (zero hard line!) -->
+    <rect x="81" y="108" width="862" height="864" rx="180" ry="180"
+          fill="none" stroke="#E06F2E" stroke-opacity="0.34" stroke-width="26" filter="url(#bevelBlur)"/>
+    <!-- Subtle inner lip highlight around the rainbow frame cutout -->
+    <rect x="168" y="201" width="688" height="677" rx="76" ry="76"
+          fill="none" stroke="#FFCE9E" stroke-opacity="0.38" stroke-width="10" filter="url(#bevelBlur)"/>
+  </g>
+
+  <!-- Layer 3: Inner Rounded Rainbow Plate -->
+  <g clip-path="url(#rainbowClip)">
+    <rect x="173" y="206" width="678" height="667" rx="72" ry="72" fill="url(#rainbowGrad)"/>
+  </g>
+
+  <!-- Layer 4: Ambient Ring Shadow + 3D Silver/White Outer Lens Ring -->
+  <circle cx="512" cy="542" r="298" fill="#1D1229" fill-opacity="0.16" filter="url(#softRingShadow)"/>
+  <circle cx="512" cy="539.5" r="296" fill="url(#silverRingGrad)"/>
+  <circle cx="512" cy="539.5" r="296" fill="url(#silverTopGlow)"/>
+
+  <!-- Layer 5: Groove Shadow + 3D Dark Gray Convex Inner Lens Dome -->
+  <circle cx="512" cy="539.5" r="210" fill="url(#lensGrooveGrad)"/>
+  <circle cx="512" cy="539.5" r="200.5" fill="url(#lensDomeGrad)"/>
+  <circle cx="512" cy="539.5" r="200.5" fill="none" stroke="#2D2D2D" stroke-opacity="0.65" stroke-width="2"/>
+</svg>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="hud_pill_bg">#CC080A0E</color>
+    <color name="hud_panel_bg">#E00A0C10</color>
+    <color name="hud_bottom_bg">#FF000000</color>
+    <color name="hud_toast_bg">#DD080A0E</color>
+    <color name="hud_strength_bg">#24FFFFFF</color>
+    <color name="hud_selected_row_bg">#29F2C46B</color>
+    <color name="hud_panel_header_bg">#0FFFFFFF</color>
+    <color name="hud_border_pill">#29FFFFFF</color>
+    <color name="hud_border_panel">#38FFFFFF</color>
+    <color name="hud_border_toast">#2EFFFFFF</color>
+    <color name="hud_divider">#2EFFFFFF</color>
+    <color name="hud_bottom_hairline">#1AFFFFFF</color>
+    <color name="hud_panel_hairline">#1FFFFFFF</color>
+    <color name="hud_text_primary">#FFFFFFFF</color>
+    <color name="hud_text_secondary">#FFE6EBF2</color>
+    <color name="hud_text_muted">#B8FFFFFF</color>
+    <color name="hud_text_off">#7AE2E8F0</color>
+    <color name="hud_amber">#FFF2C46B</color>
+    <color name="hud_amber_strong">#FFFFCF6E</color>
+    <color name="hud_coral">#FFFFB4A2</color>
+    <color name="hud_wb_ice">#FFDBEAFE</color>
+    <color name="hud_green">#FF6EE7B7</color>
+    <color name="hud_fav">#FFFF6B81</color>
+    <color name="hud_mode_fg">#FF0B0D10</color>
+</resources>
+

@@ -1,0 +1,1148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.alphasim.app.FullRedrawLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent" >
+
+    <SurfaceView
+        android:id="@+id/surfaceView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <com.alphasim.app.FramingGuideView
+        android:id="@+id/framingGuide"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <com.alphasim.app.FocusBoxView
+        android:id="@+id/focusBox"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <RelativeLayout
+        android:id="@+id/topHudBar"
+        android:layout_width="match_parent"
+        android:layout_height="34px"
+        android:layout_alignParentTop="true"
+        android:layout_marginLeft="8px"
+        android:layout_marginRight="8px"
+        android:layout_marginTop="8px" >
+
+        <LinearLayout
+            android:id="@+id/statusCluster"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentRight="true"
+            android:layout_centerVertical="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" >
+
+            <TextView
+                android:id="@+id/serverBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="30px"
+                android:layout_marginRight="6px"
+                android:background="@drawable/hud_pill_bg"
+                android:gravity="center_vertical"
+                android:includeFontPadding="false"
+                android:paddingLeft="8px"
+                android:paddingRight="8px"
+                android:shadowColor="#FF000000"
+                android:shadowDy="1"
+                android:shadowRadius="2"
+                android:singleLine="true"
+                android:text="SRV"
+                android:textColor="@color/hud_green"
+                android:textSize="13px"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/batteryWrap"
+                android:layout_width="wrap_content"
+                android:layout_height="30px"
+                android:background="@drawable/hud_pill_bg"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="8px"
+                android:paddingRight="8px" >
+
+                <LinearLayout
+                    android:layout_width="18px"
+                    android:layout_height="11px"
+                    android:background="@drawable/hud_batt_outline"
+                    android:gravity="left|center_vertical"
+                    android:padding="2px" >
+
+                    <View
+                        android:id="@+id/batteryFill"
+                        android:layout_width="12px"
+                        android:layout_height="match_parent"
+                        android:background="@color/hud_green" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="2px"
+                    android:layout_height="5px"
+                    android:layout_marginRight="5px"
+                    android:background="@color/hud_text_primary" />
+
+                <TextView
+                    android:id="@+id/batteryBar"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="14px"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/filmBarWrap"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentLeft="true"
+            android:layout_centerVertical="true"
+            android:layout_marginRight="8px"
+            android:layout_toLeftOf="@id/statusCluster"
+            android:gravity="left|center_vertical"
+            android:orientation="horizontal" >
+
+            <LinearLayout
+                android:id="@+id/filmPill"
+                android:layout_width="wrap_content"
+                android:layout_height="32px"
+                android:background="@drawable/hud_pill_bg"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="10px"
+                android:paddingRight="10px" >
+
+                <TextView
+                    android:id="@+id/filmBrand"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="6px"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxWidth="96px"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_amber_strong"
+                    android:textSize="14px"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/filmBar"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="6px"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxWidth="300px"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="16px"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/filmAcc"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="6px"
+                    android:includeFontPadding="false"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_amber"
+                    android:textSize="14px"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/filmStrength"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/hud_strength_bg"
+                    android:includeFontPadding="false"
+                    android:paddingBottom="1px"
+                    android:paddingLeft="6px"
+                    android:paddingRight="6px"
+                    android:paddingTop="1px"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="14px"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/filmFav"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="5px"
+                    android:includeFontPadding="false"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:text="♥"
+                    android:textColor="@color/hud_fav"
+                    android:textSize="14px"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
+    </RelativeLayout>
+
+    <LinearLayout
+        android:id="@+id/camModeRail"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentLeft="true"
+        android:layout_below="@id/topHudBar"
+        android:layout_marginLeft="8px"
+        android:layout_marginTop="8px"
+        android:orientation="vertical" >
+
+        <TextView
+            android:id="@+id/driveBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="28px"
+            android:layout_marginBottom="5px"
+            android:background="@drawable/hud_pill_bg"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:minWidth="76px"
+            android:paddingLeft="8px"
+            android:paddingRight="8px"
+            android:shadowColor="#FF000000"
+            android:shadowDy="1"
+            android:shadowRadius="2"
+            android:singleLine="true"
+            android:text="SGL"
+            android:textColor="@color/hud_text_primary"
+            android:textSize="14px"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/focusModePill"
+            android:layout_width="wrap_content"
+            android:layout_height="28px"
+            android:layout_marginBottom="5px"
+            android:background="@drawable/hud_pill_bg"
+            android:gravity="center_vertical"
+            android:minWidth="76px"
+            android:orientation="horizontal"
+            android:paddingLeft="8px"
+            android:paddingRight="8px" >
+
+            <TextView
+                android:id="@+id/focusModeBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:shadowColor="#FF000000"
+                android:shadowDy="1"
+                android:shadowRadius="2"
+                android:singleLine="true"
+                android:text="AF-S"
+                android:textColor="@color/hud_text_primary"
+                android:textSize="14px"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/afLockDot"
+                android:layout_width="7px"
+                android:layout_height="7px"
+                android:layout_marginLeft="6px"
+                android:background="#FF39FF6A"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/focusAreaBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="28px"
+            android:layout_marginBottom="5px"
+            android:background="@drawable/hud_pill_bg"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:minWidth="76px"
+            android:paddingLeft="8px"
+            android:paddingRight="8px"
+            android:shadowColor="#FF000000"
+            android:shadowDy="1"
+            android:shadowRadius="2"
+            android:singleLine="true"
+            android:text="WIDE"
+            android:textColor="@color/hud_text_primary"
+            android:textSize="14px"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/meteringBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="28px"
+            android:background="@drawable/hud_pill_bg"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:minWidth="76px"
+            android:paddingLeft="8px"
+            android:paddingRight="8px"
+            android:shadowColor="#FF000000"
+            android:shadowDy="1"
+            android:shadowRadius="2"
+            android:singleLine="true"
+            android:text="MULTI"
+            android:textColor="@color/hud_text_primary"
+            android:textSize="14px"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/message"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/topHudBar"
+        android:layout_centerHorizontal="true"
+        android:layout_marginTop="6px"
+        android:background="@drawable/hud_toast_bg"
+        android:includeFontPadding="false"
+        android:paddingBottom="5px"
+        android:paddingLeft="12px"
+        android:paddingRight="12px"
+        android:paddingTop="5px"
+        android:shadowColor="#FF000000"
+        android:shadowDy="1"
+        android:shadowRadius="2"
+        android:singleLine="true"
+        android:textColor="@color/hud_text_primary"
+        android:textSize="14px"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <RelativeLayout
+        android:id="@+id/bottomHudBar"
+        android:layout_width="match_parent"
+        android:layout_height="50px"
+        android:layout_alignParentBottom="true"
+        android:background="@drawable/hud_bottom_bar_bg"
+        android:paddingLeft="14px"
+        android:paddingRight="14px" >
+
+        <LinearLayout
+            android:id="@+id/expRightCluster"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentRight="true"
+            android:layout_centerVertical="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" >
+
+            <TextView
+                android:id="@+id/isoBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginRight="14px"
+                android:includeFontPadding="false"
+                android:shadowColor="#FF000000"
+                android:shadowDy="1"
+                android:shadowRadius="2"
+                android:singleLine="true"
+                android:textColor="@color/hud_text_primary"
+                android:textSize="16px"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/wbBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:shadowColor="#FF000000"
+                android:shadowDy="1"
+                android:shadowRadius="2"
+                android:singleLine="true"
+                android:textColor="@color/hud_wb_ice"
+                android:textSize="14px"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentLeft="true"
+            android:layout_centerVertical="true"
+            android:layout_marginRight="10px"
+            android:layout_toLeftOf="@id/expRightCluster"
+            android:gravity="left|center_vertical"
+            android:orientation="horizontal" >
+
+            <TextView
+                android:id="@+id/modeBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="24px"
+                android:layout_marginRight="14px"
+                android:background="@drawable/hud_mode_badge"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:minWidth="26px"
+                android:paddingLeft="6px"
+                android:paddingRight="6px"
+                android:singleLine="true"
+                android:textColor="@color/hud_mode_fg"
+                android:textSize="15px"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/exposureBar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:shadowColor="#FF000000"
+                android:shadowDy="1"
+                android:shadowRadius="2"
+                android:singleLine="true"
+                android:textColor="@color/hud_text_primary"
+                android:textSize="16px"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </RelativeLayout>
+
+    <LinearLayout
+        android:id="@+id/pickerPanel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_above="@id/bottomHudBar"
+        android:layout_marginBottom="6px"
+        android:layout_marginLeft="12px"
+        android:layout_marginRight="12px"
+        android:background="@drawable/hud_panel_bg"
+        android:orientation="vertical"
+        android:visibility="gone" >
+
+        <RelativeLayout
+            android:id="@+id/pickerTitleBar"
+            android:layout_width="match_parent"
+            android:layout_height="28px"
+            android:background="@drawable/hud_panel_header_bg"
+            android:paddingLeft="12px"
+            android:paddingRight="12px" >
+
+            <TextView
+                android:id="@+id/pickerHeader"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentLeft="true"
+                android:layout_centerVertical="true"
+                android:includeFontPadding="false"
+                android:shadowColor="#FF000000"
+                android:shadowDy="1"
+                android:shadowRadius="2"
+                android:singleLine="true"
+                android:textColor="@color/hud_amber_strong"
+                android:textSize="14px"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/pickerCounter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentRight="true"
+                android:layout_centerVertical="true"
+                android:includeFontPadding="false"
+                android:shadowColor="#FF000000"
+                android:shadowDy="1"
+                android:shadowRadius="2"
+                android:singleLine="true"
+                android:textColor="@color/hud_text_secondary"
+                android:textSize="14px"
+                android:textStyle="bold" />
+        </RelativeLayout>
+
+        <LinearLayout
+            android:id="@+id/menuTabBar"
+            android:layout_width="match_parent"
+            android:layout_height="32px"
+            android:background="@drawable/hud_panel_header_bg"
+            android:orientation="horizontal"
+            android:visibility="gone" >
+
+            <LinearLayout
+                android:id="@+id/menuTabWrap0"
+                android:layout_width="0px"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:orientation="vertical" >
+
+                <TextView
+                    android:id="@+id/menuTab0"
+                    android:layout_width="match_parent"
+                    android:layout_height="0px"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:text="FILM"
+                    android:textColor="@color/hud_text_muted"
+                    android:textSize="11px"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/menuTabLine0"
+                    android:layout_width="match_parent"
+                    android:layout_height="2px"
+                    android:background="#00000000" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/menuTabWrap1"
+                android:layout_width="0px"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:orientation="vertical" >
+
+                <TextView
+                    android:id="@+id/menuTab1"
+                    android:layout_width="match_parent"
+                    android:layout_height="0px"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:text="MY LUTS"
+                    android:textColor="@color/hud_text_muted"
+                    android:textSize="11px"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/menuTabLine1"
+                    android:layout_width="match_parent"
+                    android:layout_height="2px"
+                    android:background="#00000000" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/menuTabWrap2"
+                android:layout_width="0px"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:orientation="vertical" >
+
+                <TextView
+                    android:id="@+id/menuTab2"
+                    android:layout_width="match_parent"
+                    android:layout_height="0px"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:text="CAMERA"
+                    android:textColor="@color/hud_text_muted"
+                    android:textSize="11px"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/menuTabLine2"
+                    android:layout_width="match_parent"
+                    android:layout_height="2px"
+                    android:background="#00000000" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/menuTabWrap3"
+                android:layout_width="0px"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:orientation="vertical" >
+
+                <TextView
+                    android:id="@+id/menuTab3"
+                    android:layout_width="match_parent"
+                    android:layout_height="0px"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:text="COLOR"
+                    android:textColor="@color/hud_text_muted"
+                    android:textSize="11px"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/menuTabLine3"
+                    android:layout_width="match_parent"
+                    android:layout_height="2px"
+                    android:background="#00000000" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/menuTabWrap4"
+                android:layout_width="0px"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:orientation="vertical" >
+
+                <TextView
+                    android:id="@+id/menuTab4"
+                    android:layout_width="match_parent"
+                    android:layout_height="0px"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:text="EFFECTS"
+                    android:textColor="@color/hud_text_muted"
+                    android:textSize="11px"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/menuTabLine4"
+                    android:layout_width="match_parent"
+                    android:layout_height="2px"
+                    android:background="#00000000" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/menuTabWrap5"
+                android:layout_width="0px"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:orientation="vertical" >
+
+                <TextView
+                    android:id="@+id/menuTab5"
+                    android:layout_width="match_parent"
+                    android:layout_height="0px"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:text="FRAMES"
+                    android:textColor="@color/hud_text_muted"
+                    android:textSize="11px"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/menuTabLine5"
+                    android:layout_width="match_parent"
+                    android:layout_height="2px"
+                    android:background="#00000000" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/menuTabWrap6"
+                android:layout_width="0px"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:orientation="vertical" >
+
+                <TextView
+                    android:id="@+id/menuTab6"
+                    android:layout_width="match_parent"
+                    android:layout_height="0px"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:text="SERVER"
+                    android:textColor="@color/hud_text_muted"
+                    android:textSize="11px"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/menuTabLine6"
+                    android:layout_width="match_parent"
+                    android:layout_height="2px"
+                    android:background="#00000000" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1px"
+            android:background="@color/hud_panel_hairline" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="3px"
+            android:paddingTop="3px" >
+
+            <LinearLayout
+                android:id="@+id/pickerRow0"
+                android:layout_width="match_parent"
+                android:layout_height="30px"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingRight="12px" >
+
+                <View
+                    android:id="@+id/pickerAccent0"
+                    android:layout_width="3px"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="9px" />
+
+                <TextView
+                    android:id="@+id/pickerLabel0"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:minWidth="88px"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="15px"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/pickerValue0"
+                    android:layout_width="0px"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:gravity="right|center_vertical"
+                    android:includeFontPadding="false"
+                    android:paddingLeft="10px"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="15px"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/pickerRow1"
+                android:layout_width="match_parent"
+                android:layout_height="30px"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingRight="12px" >
+
+                <View
+                    android:id="@+id/pickerAccent1"
+                    android:layout_width="3px"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="9px" />
+
+                <TextView
+                    android:id="@+id/pickerLabel1"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:minWidth="88px"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="15px"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/pickerValue1"
+                    android:layout_width="0px"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:gravity="right|center_vertical"
+                    android:includeFontPadding="false"
+                    android:paddingLeft="10px"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="15px"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/pickerRow2"
+                android:layout_width="match_parent"
+                android:layout_height="30px"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingRight="12px" >
+
+                <View
+                    android:id="@+id/pickerAccent2"
+                    android:layout_width="3px"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="9px" />
+
+                <TextView
+                    android:id="@+id/pickerLabel2"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:minWidth="88px"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="15px"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/pickerValue2"
+                    android:layout_width="0px"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:gravity="right|center_vertical"
+                    android:includeFontPadding="false"
+                    android:paddingLeft="10px"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="15px"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/pickerRow3"
+                android:layout_width="match_parent"
+                android:layout_height="30px"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingRight="12px" >
+
+                <View
+                    android:id="@+id/pickerAccent3"
+                    android:layout_width="3px"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="9px" />
+
+                <TextView
+                    android:id="@+id/pickerLabel3"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:minWidth="88px"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="15px"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/pickerValue3"
+                    android:layout_width="0px"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:gravity="right|center_vertical"
+                    android:includeFontPadding="false"
+                    android:paddingLeft="10px"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="15px"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/pickerRow4"
+                android:layout_width="match_parent"
+                android:layout_height="30px"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingRight="12px" >
+
+                <View
+                    android:id="@+id/pickerAccent4"
+                    android:layout_width="3px"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="9px" />
+
+                <TextView
+                    android:id="@+id/pickerLabel4"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:minWidth="88px"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="15px"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/pickerValue4"
+                    android:layout_width="0px"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:gravity="right|center_vertical"
+                    android:includeFontPadding="false"
+                    android:paddingLeft="10px"
+                    android:shadowColor="#FF000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:singleLine="true"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="15px"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1px"
+            android:background="@color/hud_panel_hairline" />
+
+        <TextView
+            android:id="@+id/pickerFooter"
+            android:layout_width="match_parent"
+            android:layout_height="26px"
+            android:ellipsize="end"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:paddingLeft="12px"
+            android:paddingRight="12px"
+            android:shadowColor="#FF000000"
+            android:shadowDy="1"
+            android:shadowRadius="2"
+            android:singleLine="true"
+            android:textColor="@color/hud_text_muted"
+            android:textSize="13px"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/picker"
+            android:layout_width="0px"
+            android:layout_height="0px"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/playInfo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:background="#E00A0C10"
+        android:includeFontPadding="false"
+        android:paddingBottom="6px"
+        android:paddingLeft="12px"
+        android:paddingRight="12px"
+        android:paddingTop="6px"
+        android:shadowColor="#FF000000"
+        android:shadowDy="1"
+        android:shadowRadius="2"
+        android:textColor="@color/hud_text_primary"
+        android:textSize="14px"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/keyInfo"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_above="@id/bottomHudBar"
+        android:layout_alignParentRight="true"
+        android:layout_marginBottom="4px"
+        android:layout_marginRight="10px"
+        android:background="@color/hud_toast_bg"
+        android:includeFontPadding="false"
+        android:padding="4px"
+        android:textColor="#FF80C0FF"
+        android:textSize="13px"
+        android:visibility="gone" />
+
+    <RelativeLayout
+        android:id="@+id/confirmOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#66000000"
+        android:visibility="gone" >
+
+        <LinearLayout
+            android:id="@+id/confirmCard"
+            android:layout_width="280px"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:background="@drawable/hud_panel_bg"
+            android:orientation="vertical"
+            android:paddingBottom="12px"
+            android:paddingLeft="14px"
+            android:paddingRight="14px"
+            android:paddingTop="12px" >
+
+            <TextView
+                android:id="@+id/confirmTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:shadowColor="#FF000000"
+                android:shadowDy="1"
+                android:shadowRadius="2"
+                android:singleLine="true"
+                android:textColor="@color/hud_text_primary"
+                android:textSize="14px"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/confirmBody"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10px"
+                android:layout_marginTop="4px"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:shadowColor="#FF000000"
+                android:shadowDy="1"
+                android:shadowRadius="2"
+                android:singleLine="true"
+                android:textColor="#CCFFFFFF"
+                android:textSize="13px"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="30px"
+                android:orientation="horizontal" >
+
+                <TextView
+                    android:id="@+id/confirmNoBtn"
+                    android:layout_width="0px"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/hud_confirm_btn_no"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:text="Tidak"
+                    android:textColor="#FF0B0D10"
+                    android:textSize="13px"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="8px"
+                    android:layout_height="match_parent" />
+
+                <TextView
+                    android:id="@+id/confirmYesBtn"
+                    android:layout_width="0px"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/hud_confirm_btn_idle"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:text="Ya"
+                    android:textColor="#99FFFFFF"
+                    android:textSize="13px"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+    </RelativeLayout>
+
+    <RelativeLayout
+        android:id="@+id/qrOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#66000000"
+        android:visibility="gone" >
+
+        <LinearLayout
+            android:id="@+id/qrCard"
+            android:layout_width="248px"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:background="@drawable/hud_panel_bg"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="12px" >
+
+            <TextView
+                android:id="@+id/qrTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:text="QR Web URL"
+                android:textColor="@color/hud_text_primary"
+                android:textSize="14px"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/qrImage"
+                android:layout_width="184px"
+                android:layout_height="184px"
+                android:layout_marginBottom="8px"
+                android:layout_marginTop="8px"
+                android:background="#FFFFFFFF"
+                android:scaleType="fitCenter" />
+
+            <TextView
+                android:id="@+id/qrText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:textColor="#CCFFFFFF"
+                android:textSize="12px"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </RelativeLayout>
+</com.alphasim.app.FullRedrawLayout>

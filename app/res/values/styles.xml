@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="FilmSimTheme" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@color/hud_bottom_bg</item>
+        <item name="android:textColor">@color/hud_text_primary</item>
+    </style>
+</resources>
+
