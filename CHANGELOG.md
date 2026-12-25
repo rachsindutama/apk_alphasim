@@ -4,6 +4,13 @@ Semua perubahan penting pada proyek **ALPHASIM** (`com.alphasim.app`) dicatat di
 
 ---
 
+## [1.16.3] — `versionCode 86` (2026-12-25)
+- **Perbaikan Hotspot Wi-Fi Direct Sony A7II (`CameraWifiHelper.java`):**
+  - Menghilangkan *race condition* fatal antara thread `wifi-stop` dan `wifi-hotspot-start` (sebelumnya `stopInternal()` mematikan Wi-Fi bersamaan saat `startHotspot()` menyalakannya). Semua operasi Wi-Fi kini diserialisasi lewat `wifiLock`.
+  - Mengganti `sleep` buta (`600ms`/`700ms`) dengan *state-machine wait* yang benar-benar menunggu `WIFI_STATE_ENABLED` dan `DIRECT_STATE_ENABLED`.
+  - Menambahkan fallback rantai `startGo(...)`: memakai profil saved `networkId` terlebih dahulu → `PERSISTENT_GO` (`-2`) → `TEMPORARY_GO` (`-1`).
+  - Memprioritaskan IP dari interface `DirectConfiguration.getIfName()`, menambahkan izin `CHANGE_NETWORK_STATE`, dan menampilkan error `DirectError` / cek *Airplane Mode* dengan jelas.
+
 ## [1.16.2] — `versionCode 85` (2026-12-25)
 - **Optimasi Performa Besar untuk Sony A7II (Android 2.3.7 / API 10):**
   - Menghapus seluruh `38` blur `android:shadowRadius` di [`app/res/layout/main.xml`](app/res/layout/main.xml) yang membebani rendering software Skia di setiap *full redraw*.

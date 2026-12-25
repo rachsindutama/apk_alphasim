@@ -14,7 +14,7 @@
 | Info | Detail |
 | :--- | :--- |
 | **Package** | `com.alphasim.app` |
-| **Versi** | `1.16.2` (`versionCode 85`) |
+| **Versi** | `1.16.3` (`versionCode 86`) |
 | **Target Kamera** | Sony A7II (diuji di firmware Android 2.3.7 / API 10) |
 | **APK Siap Pasang** | [`app/ALPHASIM.apk`](app/ALPHASIM.apk) |
 | **Dokumentasi** | [Tutorial Lengkap](docs/TUTORIAL.md) · [Riwayat Update (Changelog)](CHANGELOG.md) |
@@ -78,7 +78,9 @@ SDCARD/
 
 ---
 
-## Update Terbaru (`v1.16.2`)
+## Update Terbaru (`v1.16.3`)
+
+- **Fix Hotspot Wi-Fi Direct Sony A7II:** hapus *race condition* `wifi-stop` vs `wifi-hotspot-start`, tunggu `WIFI_STATE_ENABLED` & `DIRECT_STATE_ENABLED`, fallback `startGo(savedId → PERSISTENT_GO → TEMPORARY_GO)`, prioritas IP `getIfName()`, tambah `CHANGE_NETWORK_STATE`, dan diagnostik `DirectError`.
 
 - **Optimasi performa besar di Sony A7II:** hapus 38 `shadowRadius` software blur di layout XML, lazy-init `CameraWifiHelper`, hapus I/O duplikat startup, throttle scan SD 5 detik khusus tab aktif, cache state `refreshMenu()`, dan pangkas repaint ganda.
 
