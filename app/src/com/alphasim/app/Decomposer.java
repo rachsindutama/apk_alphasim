@@ -1,6 +1,8 @@
 // From OpenMemoriesLUT by Pichuworks (MIT), see tools/LICENSE-OpenMemoriesLUT.txt
 package com.alphasim.app;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 /**
  * LUT 分解器：.cube → 1024 点伽马表 + 3×3 矩阵。
  * 与 PC 端 lut-decomp/decomp.py 同一算法（交替最小二乘）：
@@ -8,31 +10,47 @@ package com.alphasim.app;
  *   - 固定 g 解 M（3×3 正规方程闭式解）
  *   - 固定 M 解 g（bincount 逐 knot 标量 LS，三通道联合）
  *   - 阻尼 0.5 + 单调约束 + g(1)=1 归一化（消除缩放歧义）
- * 机内跑：24³ 网格（13824 样本），秒级完成。
+ * 机内跑：18³ 网格（5832 样本）用于导入，12³（1728 样本）用于实时预览。
  */
 public class Decomposer {
     private static final int KNOTS = LutParams.KNOTS;
-    private static final int GRID = 24;
-    private static final int ITERS = 30;
+    private static final int GRID = 18;
+    private static final int ITERS = 20;
+    private static final int FAST_GRID = 12;
+    private static final int FAST_ITERS = 10;
 
     public static LutParams decompose(Cube cube) {
-        int n = GRID * GRID * GRID;
+        return decomposeInternal(cube, GRID, ITERS, null, 0);
+    }
+
+    /** Fast, abortable decomposition for live SD LUT preview on low-power camera CPUs. Returns null if cancelled. */
+    public static LutParams decomposeFast(Cube cube, AtomicInteger genCounter, int expectedGen) {
+        return decomposeInternal(cube, FAST_GRID, FAST_ITERS, genCounter, expectedGen);
+    }
+
+    private static LutParams decomposeInternal(Cube cube, int grid, int iters, AtomicInteger genCounter, int expectedGen) {
+        if (genCounter != null && genCounter.get() != expectedGen) return null;
+        int n = grid * grid * grid;
         // 采样网格
         float[] X = new float[n * 3];
         int p = 0;
-        for (int ri = 0; ri < GRID; ri++) {
-            for (int gi = 0; gi < GRID; gi++) {
-                for (int bi = 0; bi < GRID; bi++) {
-                    X[p++] = ri / (float) (GRID - 1);
-                    X[p++] = gi / (float) (GRID - 1);
-                    X[p++] = bi / (float) (GRID - 1);
+        float denom = (float) (grid - 1);
+        for (int ri = 0; ri < grid; ri++) {
+            float r = ri / denom;
+            for (int gi = 0; gi < grid; gi++) {
+                float gg = gi / denom;
+                for (int bi = 0; bi < grid; bi++) {
+                    X[p++] = r;
+                    X[p++] = gg;
+                    X[p++] = bi / denom;
                 }
             }
         }
         float[] L = new float[n * 3];
         cube.sample(X, L);
+        if (genCounter != null && genCounter.get() != expectedGen) return null;
 
-        double[] g = neutralInit(X, L);
+        double[] g = neutralInit(X, L, grid);
         double[][] M = new double[3][3];
         M[0][0] = M[1][1] = M[2][2] = 1.0;
 
@@ -44,7 +62,9 @@ public class Decomposer {
             knotIdx[i] = Math.round(X[i] * (KNOTS - 1));
         }
 
-        for (int it = 0; it < ITERS; it++) {
+        double[] newg = new double[KNOTS];
+        for (int it = 0; it < iters; it++) {
+            if (genCounter != null && genCounter.get() != expectedGen) return null;
             // U = g(X)
             for (int i = 0; i < n * 3; i++) {
                 U[i] = interp(g, X[i]);
@@ -94,7 +114,6 @@ public class Decomposer {
                 }
             }
             // 每 knot 的 LS 解 + 空 knot 插值
-            double[] newg = new double[KNOTS];
             int firstValid = -1, lastValid = -1;
             for (int k = 0; k < KNOTS; k++) {
                 newg[k] = den[k] > 1e-12 ? num[k] / den[k] : Double.NaN;
@@ -103,20 +122,24 @@ public class Decomposer {
                     lastValid = k;
                 }
             }
-            int prev = firstValid;
-            for (int k = firstValid; k <= lastValid; k++) {
-                if (Double.isNaN(newg[k])) {
-                    int next = k;
-                    while (next <= lastValid && Double.isNaN(newg[next])) next++;
-                    double t = next > lastValid ? 0 : (k - prev) / (double) (next - prev);
-                    newg[k] = next > lastValid ? newg[prev]
-                            : newg[prev] * (1 - t) + newg[next] * t;
-                } else {
-                    prev = k;
+            if (firstValid >= 0) {
+                int prev = firstValid;
+                for (int k = firstValid; k <= lastValid; k++) {
+                    if (Double.isNaN(newg[k])) {
+                        int next = k;
+                        while (next <= lastValid && Double.isNaN(newg[next])) next++;
+                        double t = next > lastValid ? 0 : (k - prev) / (double) (next - prev);
+                        newg[k] = next > lastValid ? newg[prev]
+                                : newg[prev] * (1 - t) + newg[next] * t;
+                    } else {
+                        prev = k;
+                    }
                 }
+                for (int k = 0; k < firstValid; k++) newg[k] = newg[firstValid];
+                for (int k = lastValid + 1; k < KNOTS; k++) newg[k] = newg[lastValid];
+            } else {
+                for (int k = 0; k < KNOTS; k++) newg[k] = g[k];
             }
-            for (int k = 0; k < firstValid; k++) newg[k] = newg[firstValid];
-            for (int k = lastValid + 1; k < KNOTS; k++) newg[k] = newg[lastValid];
 
             // 阻尼 + 单调 + 限幅
             double acc = 0;
@@ -150,11 +173,11 @@ public class Decomposer {
     }
 
     /** 中性轴初始化：对角线样本三通道均值。 */
-    private static double[] neutralInit(float[] X, float[] L) {
+    private static double[] neutralInit(float[] X, float[] L, int grid) {
         double[] g = new double[KNOTS];
-        // 对角线点：X 中 r==g==b 的样本（GRID 个）
-        double[] t = new double[GRID];
-        double[] v = new double[GRID];
+        // 对角线点：X 中 r==g==b 的样本（grid 个）
+        double[] t = new double[grid];
+        double[] v = new double[grid];
         int cnt = 0;
         for (int i = 0; i < X.length; i += 3) {
             if (X[i] == X[i + 1] && X[i + 1] == X[i + 2]) {

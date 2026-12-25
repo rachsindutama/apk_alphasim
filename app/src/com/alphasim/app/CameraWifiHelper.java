@@ -10,9 +10,11 @@ import android.os.Handler;
 import android.os.Looper;
 
 import com.sony.wifi.direct.DirectConfiguration;
+import com.sony.wifi.direct.DirectDevice;
 import com.sony.wifi.direct.DirectError;
 import com.sony.wifi.direct.DirectManager;
 
+import java.lang.reflect.Method;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
@@ -188,10 +190,14 @@ public class CameraWifiHelper {
                 if (curMode != mode) return;
                 if (curMode == MODE_HOTSPOT) {
                     readDirectConfig();
-                    String found = findLocalIp(true, directIfName);
+                    String found = findLocalIp(true, directIfName, groupCreated);
                     if (curMode != mode) return;
-                    if (found != null && found.length() > 0) {
+                    if (found != null && found.length() > 0 && (groupCreated || hasValidDirectConfig() || found.startsWith("192.168.122."))) {
                         ip = found;
+                        ready = true;
+                        status = "Hotspot Ready";
+                    } else if (groupCreated && (ip == null || ip.length() == 0)) {
+                        ip = "192.168.122.1";
                         ready = true;
                         status = "Hotspot Ready";
                     }
@@ -289,13 +295,14 @@ public class CameraWifiHelper {
             status = "Starting Hotspot...";
             notifyState();
         }
+        logNetworkInterfaces();
         readDirectConfig();
-        String existingIp = findLocalIp(true, directIfName);
+        String existingIp = findLocalIp(true, directIfName, false);
         if (existingIp != null && existingIp.length() > 0 && hasValidDirectConfig()) {
             ip = existingIp;
             ready = true;
             status = "Hotspot Ready";
-            emitLog("hotspot already active ssid=" + ssid + " ip=" + ip + " if=" + directIfName);
+            emitLog("hotspot already active ssid=" + ssid + " hasPass=" + isValidStr(password) + " ip=" + ip + " if=" + directIfName);
             notifyState();
             return;
         }
@@ -317,11 +324,11 @@ public class CameraWifiHelper {
             if (!callOk) {
                 continue;
             }
-            // Wait up to 5s to see if GROUP_CREATE_SUCCESS or IP arrives, or GROUP_CREATE_FAILURE fires
-            for (int w = 0; w < 25 && myGen == gen; w++) {
+            // Wait up to 6s for GROUP_CREATE_SUCCESS or a real Wi-Fi Direct IP with valid config
+            for (int w = 0; w < 30 && myGen == gen; w++) {
                 readDirectConfig();
-                String checkIp = findLocalIp(true, directIfName);
-                if (groupCreated || (checkIp != null && checkIp.length() > 0)) {
+                String checkIp = findLocalIp(true, directIfName, false);
+                if (groupCreated || (checkIp != null && checkIp.length() > 0 && hasValidDirectConfig())) {
                     goStarted = true;
                     break;
                 }
@@ -341,26 +348,42 @@ public class CameraWifiHelper {
                     sleepQuiet(400);
                 }
             } else {
-                // No failure broadcast yet; give Stage 4 a full chance to collect IP
+                // No failure broadcast yet; give Stage 4 a full chance to collect IP/config
                 goStarted = true;
                 break;
             }
         }
         if (myGen != gen) return;
 
-        // Stage 4: Wait for IP address & SSID/Password
+        // Stage 4: Wait for IP address & SSID/Password (up to 15s)
         if (myGen == gen) {
             status = "Waiting for Hotspot IP...";
             notifyState();
         }
-        for (int i = 0; i < 40 && myGen == gen; i++) {
+        String lastSsid = ssid;
+        String lastPass = password;
+        for (int i = 0; i < 30 && myGen == gen; i++) {
             readDirectConfig();
-            String foundIp = findLocalIp(true, directIfName);
-            if (foundIp != null && foundIp.length() > 0) {
+            if (!safeEq(lastSsid, ssid) || !safeEq(lastPass, password)) {
+                lastSsid = ssid;
+                lastPass = password;
+                notifyState();
+            }
+            String foundIp = findLocalIp(true, directIfName, groupCreated);
+            if (foundIp != null && foundIp.length() > 0
+                    && (groupCreated || hasValidDirectConfig() || foundIp.startsWith("192.168.122."))) {
                 ip = foundIp;
                 ready = true;
                 status = "Hotspot Ready";
-                emitLog("hotspot ready ssid=" + ssid + " ip=" + ip + " if=" + directIfName);
+                emitLog("hotspot ready ssid=" + ssid + " hasPass=" + isValidStr(password) + " ip=" + ip + " if=" + directIfName);
+                notifyState();
+                return;
+            }
+            if (groupCreated && i >= 8) {
+                ip = "192.168.122.1";
+                ready = true;
+                status = "Hotspot Ready";
+                emitLog("hotspot ready (default GO IP) ssid=" + ssid + " hasPass=" + isValidStr(password) + " ip=" + ip + " if=" + directIfName);
                 notifyState();
                 return;
             }
@@ -370,14 +393,17 @@ public class CameraWifiHelper {
             sleepQuiet(500);
         }
         if (myGen == gen) {
+            logNetworkInterfaces();
             status = groupFailed
                     ? "Hotspot err: " + safeDirectErrStr(groupErrorCode)
                     : "Hotspot timeout (try LAN)";
             emitLog("hotspot fail status=" + status
                     + " wifi=" + safeWifiState()
                     + " direct=" + safeDirectStateStr()
+                    + " ssid=" + ssid
+                    + " hasPass=" + isValidStr(password)
                     + " if=" + directIfName
-                    + " ip=" + findLocalIp(true, directIfName));
+                    + " ip=" + findLocalIp(true, directIfName, groupCreated));
             notifyState();
         }
     }
@@ -428,6 +454,7 @@ public class CameraWifiHelper {
             emitLog("LAN reconnect failed: " + t);
         }
 
+        logNetworkInterfaces();
         for (int i = 0; i < 40 && myGen == gen; i++) {
             String foundIp = readLanIp();
             if (foundIp != null && foundIp.length() > 0) {
@@ -441,6 +468,7 @@ public class CameraWifiHelper {
             sleepQuiet(500);
         }
         if (myGen == gen) {
+            logNetworkInterfaces();
             status = "Set Wi-Fi AP in Sony menu first";
             notifyState();
         }
@@ -448,23 +476,34 @@ public class CameraWifiHelper {
 
     @SuppressWarnings("rawtypes")
     private List<Integer> buildGoCandidates() {
-        List<Integer> out = new ArrayList<Integer>(3);
+        List<Integer> out = new ArrayList<Integer>(4);
+        List<Integer> fallbackIds = new ArrayList<Integer>(2);
         try {
             List list = directManager.getConfigurations();
             if (list != null) {
-                for (int i = 0; i < list.size(); i++) {
+                // Scan newest-first; prefer configs with valid SSID+PSK first
+                for (int i = list.size() - 1; i >= 0; i--) {
                     Object o = list.get(i);
                     if (o instanceof DirectConfiguration) {
-                        int id = ((DirectConfiguration) o).getNetworkId();
-                        if (id >= 0) {
-                            out.add(id);
-                            break;
+                        DirectConfiguration cfg = (DirectConfiguration) o;
+                        int id = cfg.getNetworkId();
+                        if (id < 0) continue;
+                        String s = cleanWifiStr(cfg.getSsid());
+                        String p = cleanWifiStr(cfg.getPreSharedKey());
+                        if (s.length() > 0 && p.length() > 0) {
+                            if (!out.contains(id)) out.add(id);
+                        } else if (!fallbackIds.contains(id)) {
+                            fallbackIds.add(id);
                         }
                     }
                 }
             }
         } catch (Throwable t) {
             emitLog("getConfigurations failed: " + t);
+        }
+        for (int i = 0; i < fallbackIds.size(); i++) {
+            int id = fallbackIds.get(i);
+            if (!out.contains(id)) out.add(id);
         }
         out.add(DirectManager.PERSISTENT_GO);
         out.add(DirectManager.TEMPORARY_GO);
@@ -530,41 +569,129 @@ public class CameraWifiHelper {
         return "code " + code;
     }
 
+    private static boolean safeEq(String a, String b) {
+        return a == null ? b == null : a.equals(b);
+    }
+
+    static boolean isValidStr(String s) {
+        return s != null && s.length() > 0 && !"-".equals(s);
+    }
+
+    static String cleanWifiStr(String s) {
+        if (s == null) return "";
+        String t = s.trim();
+        if (t.length() >= 2 && t.startsWith("\"") && t.endsWith("\"")) {
+            t = t.substring(1, t.length() - 1).trim();
+        }
+        if (t.length() == 0 || "-".equals(t) || "0x".equalsIgnoreCase(t) || "<unknown ssid>".equalsIgnoreCase(t)) {
+            return "";
+        }
+        return t;
+    }
+
+    static boolean isWifiInterfaceName(String lowerName) {
+        if (lowerName == null || lowerName.length() == 0) return false;
+        if (lowerName.startsWith("lo") || lowerName.startsWith("usb") || lowerName.startsWith("eth")
+                || lowerName.startsWith("ipc") || lowerName.startsWith("rmnet") || lowerName.startsWith("dummy")
+                || lowerName.startsWith("sit") || lowerName.startsWith("tun") || lowerName.startsWith("tap")
+                || lowerName.startsWith("br") || lowerName.startsWith("virbr")) {
+            return false;
+        }
+        return lowerName.contains("p2p") || lowerName.contains("wlan") || lowerName.startsWith("wl")
+                || lowerName.startsWith("ath") || lowerName.startsWith("tiwlan")
+                || lowerName.startsWith("ap") || lowerName.startsWith("ra");
+    }
+
     private boolean hasValidDirectConfig() {
-        return ssid != null && ssid.length() > 0 && !"-".equals(ssid);
+        return isValidStr(ssid);
     }
 
     @SuppressWarnings("rawtypes")
     private void readDirectConfig() {
         if (directManager == null) return;
+        DirectConfiguration curCfg = null;
+        int curNetId = -1;
         try {
-            DirectConfiguration cfg = directManager.getCurrentConfiguration();
-            if (cfg == null) {
-                List list = directManager.getConfigurations();
-                if (list != null && !list.isEmpty() && list.get(0) instanceof DirectConfiguration) {
-                    cfg = (DirectConfiguration) list.get(0);
-                }
+            curCfg = directManager.getCurrentConfiguration();
+            if (curCfg != null) {
+                curNetId = curCfg.getNetworkId();
+                applyDirectConfig(curCfg);
             }
-            applyDirectConfig(cfg);
         } catch (Throwable ignored) {
+        }
+        if (!isValidStr(ssid) || !isValidStr(password) || directIfName.length() == 0) {
+            try {
+                List list = directManager.getConfigurations();
+                if (list != null) {
+                    // First pass: prefer entry matching current networkId
+                    if (curNetId >= 0) {
+                        for (int i = list.size() - 1; i >= 0; i--) {
+                            Object o = list.get(i);
+                            if (o instanceof DirectConfiguration) {
+                                DirectConfiguration cfg = (DirectConfiguration) o;
+                                if (cfg.getNetworkId() == curNetId) {
+                                    applyDirectConfig(cfg);
+                                }
+                            }
+                        }
+                    }
+                    // Second pass: fill any remaining missing fields from newest-first saved profiles
+                    for (int i = list.size() - 1; i >= 0; i--) {
+                        if (isValidStr(ssid) && isValidStr(password) && directIfName.length() > 0) break;
+                        Object o = list.get(i);
+                        if (o instanceof DirectConfiguration) {
+                            applyDirectConfig((DirectConfiguration) o);
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (!isValidStr(ssid)) {
+            try {
+                DirectDevice me = directManager.getMyDevice();
+                if (me != null) {
+                    String s = cleanWifiStr(me.getSsid());
+                    if (s.length() == 0) s = cleanWifiStr(me.getName());
+                    if (s.length() > 0) ssid = s;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (!isValidStr(ssid)) {
+            try {
+                Object wsm = ctx.getSystemService("wifiSetting");
+                if (wsm != null) {
+                    Method getVal = wsm.getClass().getMethod("getValue", String.class);
+                    Object v = getVal.invoke(wsm, "SSID");
+                    if (v instanceof String) {
+                        String s = cleanWifiStr((String) v);
+                        if (s.length() > 0) ssid = s;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
         }
     }
 
     private void applyDirectConfig(DirectConfiguration cfg) {
         if (cfg == null) return;
         try {
-            String s = cfg.getSsid();
-            if (s != null && s.length() > 0) ssid = s;
+            String s = cleanWifiStr(cfg.getSsid());
+            if (s.length() > 0) ssid = s;
         } catch (Throwable ignored) {
         }
         try {
-            String p = cfg.getPreSharedKey();
-            if (p != null && p.length() > 0) password = p;
+            String p = cleanWifiStr(cfg.getPreSharedKey());
+            if (p.length() > 0) password = p;
         } catch (Throwable ignored) {
         }
         try {
             String ifn = cfg.getIfName();
-            if (ifn != null && ifn.length() > 0) directIfName = ifn;
+            if (ifn != null) {
+                String trimmed = ifn.trim();
+                if (trimmed.length() > 0) directIfName = trimmed;
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -574,8 +701,8 @@ public class CameraWifiHelper {
             try {
                 WifiInfo info = wifiManager.getConnectionInfo();
                 if (info != null) {
-                    String s = info.getSSID();
-                    if (s != null && s.length() > 0) ssid = s;
+                    String s = cleanWifiStr(info.getSSID());
+                    if (s.length() > 0) ssid = s;
                     int raw = info.getIpAddress();
                     if (raw != 0) {
                         return (raw & 0xFF) + "."
@@ -587,42 +714,75 @@ public class CameraWifiHelper {
             } catch (Throwable ignored) {
             }
         }
-        return findLocalIp(false, "");
+        return findLocalIp(false, "", true);
     }
 
-    private static String findLocalIp(boolean preferDirect, String prefIfName) {
+    private void logNetworkInterfaces() {
+        StringBuilder sb = new StringBuilder();
+        try {
+            Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+            while (ifaces != null && ifaces.hasMoreElements()) {
+                NetworkInterface ni = ifaces.nextElement();
+                String name = ni.getName() == null ? "" : ni.getName();
+                if (name.toLowerCase().startsWith("lo")) continue;
+                Enumeration<InetAddress> addrs = ni.getInetAddresses();
+                while (addrs != null && addrs.hasMoreElements()) {
+                    InetAddress addr = addrs.nextElement();
+                    if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress()) continue;
+                    if (sb.length() > 0) sb.append(", ");
+                    sb.append(name).append('=').append(addr.getHostAddress());
+                }
+            }
+        } catch (Throwable t) {
+            emitLog("ifaces error: " + t);
+            return;
+        }
+        emitLog("ifaces: " + (sb.length() > 0 ? sb.toString() : "(none)"));
+    }
+
+    private static String findLocalIp(boolean preferDirect, String prefIfName, boolean allowAnyWifi) {
         String p2pMatch = null;
         String wlanMatch = null;
-        String fallback = null;
-        String wantIf = prefIfName == null ? "" : prefIfName.toLowerCase();
+        String wantIf = prefIfName == null ? "" : prefIfName.trim().toLowerCase();
         try {
             Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
             while (ifaces != null && ifaces.hasMoreElements()) {
                 NetworkInterface ni = ifaces.nextElement();
                 String name = ni.getName() == null ? "" : ni.getName().toLowerCase();
                 if (name.startsWith("lo")) continue;
+                boolean isWifi = isWifiInterfaceName(name);
                 Enumeration<InetAddress> addrs = ni.getInetAddresses();
                 while (addrs != null && addrs.hasMoreElements()) {
                     InetAddress addr = addrs.nextElement();
                     if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress()) continue;
                     String host = addr.getHostAddress();
-                    if (host == null || host.length() == 0 || host.startsWith("0.") || host.startsWith("127.")) continue;
+                    if (host == null || host.length() == 0
+                            || host.startsWith("0.") || host.startsWith("127.") || host.startsWith("169.254.")) {
+                        continue;
+                    }
                     if (wantIf.length() > 0 && name.equals(wantIf)) {
                         return host;
                     }
-                    if (preferDirect && (name.contains("p2p") || host.startsWith("192.168.122."))) {
-                        if (p2pMatch == null) p2pMatch = host;
-                    } else if (!preferDirect && (name.startsWith("wl") || name.contains("wlan"))) {
-                        if (wlanMatch == null) wlanMatch = host;
+                    if (preferDirect) {
+                        if (name.contains("p2p") || host.startsWith("192.168.122.")) {
+                            if (p2pMatch == null) p2pMatch = host;
+                        } else if (allowAnyWifi && isWifi) {
+                            if (wlanMatch == null) wlanMatch = host;
+                        }
+                    } else {
+                        if (isWifi && !host.startsWith("192.168.122.")) {
+                            if (wlanMatch == null) wlanMatch = host;
+                        }
                     }
-                    if (fallback == null) fallback = host;
                 }
             }
         } catch (Throwable ignored) {
         }
-        if (preferDirect && p2pMatch != null) return p2pMatch;
-        if (!preferDirect && wlanMatch != null) return wlanMatch;
-        return fallback;
+        if (preferDirect) {
+            if (p2pMatch != null) return p2pMatch;
+            return allowAnyWifi ? wlanMatch : null;
+        }
+        return wlanMatch;
     }
 
     private void registerDirectReceiver() {
@@ -637,8 +797,8 @@ public class CameraWifiHelper {
                     groupFailed = false;
                     DirectConfiguration cfg = intent.getParcelableExtra(DirectManager.EXTRA_DIRECT_CONFIG);
                     if (cfg != null) applyDirectConfig(cfg);
-                    else readDirectConfig();
-                    String found = findLocalIp(true, directIfName);
+                    if (!isValidStr(ssid) || !isValidStr(password)) readDirectConfig();
+                    String found = findLocalIp(true, directIfName, true);
                     if (found != null && found.length() > 0) {
                         ip = found;
                         ready = true;
@@ -646,7 +806,7 @@ public class CameraWifiHelper {
                     } else {
                         status = "Group ready, getting IP...";
                     }
-                    emitLog("GROUP_CREATE_SUCCESS ssid=" + ssid + " if=" + directIfName + " ip=" + ip);
+                    emitLog("GROUP_CREATE_SUCCESS ssid=" + ssid + " hasPass=" + isValidStr(password) + " if=" + directIfName + " ip=" + ip);
                     notifyState();
                 } else if (DirectManager.GROUP_CREATE_FAILURE_ACTION.equals(action)) {
                     groupErrorCode = intent.getIntExtra(DirectManager.EXTRA_ERROR_CODE, -1);

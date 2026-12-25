@@ -4,6 +4,24 @@ Semua perubahan penting pada proyek **alphasim** (`com.alphasim.app`) dicatat di
 
 ---
 
+## [1.16.5] — `versionCode 88` (2026-12-25)
+- **Perbaikan Logika Menu `FILM` & `MY LUTS` (`AlphaSimActivity.java`):**
+  - Sinkronisasi kursor `FILM` ↔ `MY LUTS` saat pindah tab, pilih `Saved LUT`, `toggleFavourite()`, dan setelah import/hapus.
+  - Commit otomatis pilihan tertunda (`commitPendingMenuFilm` / `commitPendingLutPick`) sebelum pindah baris/tab, tutup menu, `Enter`, atau `DEL (C4)` sehingga tidak ada film/LUT yang salah target atau batal diterapkan.
+  - Hitung favorit aktif dengan akurat (`activeFavouriteCount()`) agar brand `Favourites` muncul/hilang tanpa menggeser kursor brand.
+  - Di tab `MY LUTS`, baris `Delete LUT` dan `Delete All LUTs` sekarang selalu menargetkan custom LUT (tidak pernah tidak sengaja menghapus film bawaan Kodak/Fuji).
+  - Jaga kartu SD tetap *read-only* saat `Import ALL SD` (`writeSdCache = false`) dan dukung folder fallback `/ALPHASIM/LUTS/`.
+- **Optimasi Preview LUT / Preset (`Decomposer.java`, `CustomLuts.java`, `AlphaSimActivity.java`):**
+  - Dekomposisi preview cepat & dapat dibatalkan (`decomposeFast`, `12³ / 10 iterasi` + abort via `AtomicInteger`) dan dekomposisi import dipercepat (`18³ / 20 iterasi`).
+  - Worker preview serial tunggal (maks 1 decode aktif, *debounce* `240 ms`) agar tidak ada tumpukan thread CPU di Sony A7II.
+  - Naikkan kapasitas `lookCache` dari `16` ke `48` entri.
+- **Perbaikan Wi-Fi SSID, Password, & Web URL (`CameraWifiHelper.java`):**
+  - Hapus *fallback* IP buta dari interface non-Wi-Fi (`usb0`/`eth0`/`ipc0`/`169.254.*`) yang sebelumnya membuat Hotspot keluar terlalu cepat dengan `ssid="-"`, `password="-"`, dan URL tidak bisa dibuka.
+  - Perkuat pembacaan SSID/PSK dari `getCurrentConfiguration()`, seluruh `getConfigurations()` (terbaru dulu), `getMyDevice()`, dan `wifiSetting` (`SSID`), serta bersihkan nilai quote/`<unknown ssid>`/`0x`.
+  - Filter ketat interface Wi-Fi (`p2p*`, `wlan*`, `wl*`, `ap*`), catat log `ifaces:`, dan fallback ke `192.168.122.1` **hanya** setelah `GROUP_CREATE_SUCCESS_ACTION` diterima.
+- **Dialog Konfirmasi `Tidak | Ya` Tanpa Lag (`main.xml`, `AlphaSimActivity.java`):**
+  - Hapus *scrim* transparan layar penuh `#66000000` pada `confirmOverlay` dan `qrOverlay`, serta ganti `root.invalidate()` menjadi `confirmOverlay.invalidate()`.
+
 ## [1.16.4] — `versionCode 87` (2026-12-25)
 - Mengubah nama aplikasi, judul web gallery, dan file APK dari `ALPHASIM` menjadi huruf kecil **`alphasim`** (`app/alphasim.apk`). Folder SD Card `ALPHASIM/` tetap kompatibel.
 

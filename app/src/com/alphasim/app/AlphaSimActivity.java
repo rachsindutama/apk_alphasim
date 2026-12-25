@@ -64,6 +64,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Film Sim: applies film looks through the camera's own image pipeline (tone curve + colour matrix),
@@ -156,7 +157,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
 
     // Fn menu: one row per setting, grouped into 7 category tabs (FRAMES & SERVER have dedicated tabs)
     private static final String[] MENU_ROWS = {"Brand", "Film", "Favourite", "Favs filter", "Strength",
-            "Saved LUT", "Add from SD", "Delete Film", "Delete Brand", "Restore Builtin",
+            "Saved LUT", "Add from SD", "Delete LUT", "Delete All LUTs", "Restore Builtin",
             "WB", "Kelvin", "Drive mode", "Focus mode", "Focus area", "Lock-on AF", "Metering",
             "Framing guide", "D-Range", "Halation", "Grain", "Copy size", "RAW format",
             "Saved Frame", "Add Frame SD", "Delete Frame",
@@ -198,7 +199,12 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private final Map<String, FilmLibrary.Look> sdPreviewCache = new HashMap<String, FilmLibrary.Look>();
     private FilmLibrary.Look sdPreviewLook;
     private String sdPreviewName;
-    private int sdPreviewGen;
+    private final AtomicInteger sdPreviewGen = new AtomicInteger(0);
+    private final Object sdPreviewLock = new Object();
+    private File sdPreviewPendingFile;
+    private boolean sdPreviewWorkerRunning;
+    private boolean pendingMenuFilm;
+    private boolean pendingLutPick;
     private static final int CONFIRM_NONE = 0, CONFIRM_DEL_FILM = 1, CONFIRM_DEL_BRAND = 2,
             CONFIRM_RESTORE_BUILTIN = 3, CONFIRM_IMPORT_SD = 4, CONFIRM_SERVER_MODE = 5,
             CONFIRM_IMPORT_FRAME = 6, CONFIRM_DEL_FRAME = 7;
@@ -1916,7 +1922,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private FilmLibrary.Look getCachedLook(FilmLibrary.Film f) throws IOException {
         FilmLibrary.Look cached = lookCache.get(f.file);
         if (cached == null) {
-            if (lookCache.size() > 16) lookCache.clear();
+            if (lookCache.size() > 48) lookCache.clear();
             cached = FilmLibrary.load(getAssets(), f);
             lookCache.put(f.file, cached);
         }
@@ -2022,6 +2028,11 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         pendingCustomPath = null;
         pendingCustomName = null;
         look = null;
+        if (f != null && CustomLuts.BRAND.equals(f.brand) && library != null) {
+            List<FilmLibrary.Film> customList = library.byBrand(CustomLuts.BRAND);
+            int idx = customList.indexOf(f);
+            if (idx >= 0) manageLutIdx = idx;
+        }
         applyLook();
         refreshFilmBar();
         scheduleSavePrefs();
@@ -2036,7 +2047,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
 
     /** Next/previous film across the whole library (brand order), or favourites if favOnly is enabled. */
     private void stepFilm(int dir) {
-        if (favOnly && !favourites.isEmpty()) {
+        if (favOnly && activeFavouriteCount() > 0) {
             stepFavouriteFilm(dir);
             return;
         }
@@ -2086,12 +2097,20 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     }
 
     private void toggleFavourite() {
+        commitPendingMenuFilm();
+        commitPendingLutPick();
         FilmLibrary.Film target = film;
-        if (menuOpen && menuRow == ROW_FILM) {
+        String prevBrand = null;
+        if (menuOpen && menuTab == 0) {
             List<String> brands = menuBrands();
             if (!brands.isEmpty()) {
-                List<FilmLibrary.Film> list = menuFilms(brands.get(Math.min(menuBrand, brands.size() - 1)));
-                if (!list.isEmpty()) target = list.get(Math.min(menuFilm, list.size() - 1));
+                menuBrand = Math.max(0, Math.min(menuBrand, brands.size() - 1));
+                prevBrand = brands.get(menuBrand);
+                List<FilmLibrary.Film> list = menuFilms(prevBrand);
+                if (!list.isEmpty()) {
+                    menuFilm = Math.max(0, Math.min(menuFilm, list.size() - 1));
+                    target = list.get(menuFilm);
+                }
             }
         }
         if (target == null) return;
@@ -2103,6 +2122,30 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         } else {
             favourites.add(key);
             added = true;
+        }
+        if (menuOpen && menuTab == 0) {
+            List<String> newBrands = menuBrands();
+            if (!newBrands.isEmpty()) {
+                if (FAVOURITES.equals(prevBrand)) {
+                    if (newBrands.contains(FAVOURITES)) {
+                        menuBrand = newBrands.indexOf(FAVOURITES);
+                        List<FilmLibrary.Film> favList = menuFilms(FAVOURITES);
+                        menuFilm = favList.isEmpty() ? 0 : Math.max(0, Math.min(menuFilm, favList.size() - 1));
+                    } else {
+                        menuBrand = newBrands.contains(target.brand) ? newBrands.indexOf(target.brand) : 0;
+                        List<FilmLibrary.Film> list = menuFilms(newBrands.get(menuBrand));
+                        int idx = list.indexOf(target);
+                        menuFilm = idx >= 0 ? idx : 0;
+                    }
+                } else if (prevBrand != null && newBrands.contains(prevBrand)) {
+                    menuBrand = newBrands.indexOf(prevBrand);
+                    List<FilmLibrary.Film> list = menuFilms(prevBrand);
+                    int idx = list.indexOf(target);
+                    menuFilm = idx >= 0 ? idx : Math.max(0, Math.min(menuFilm, Math.max(0, list.size() - 1)));
+                } else {
+                    syncMenuCursorToFilm();
+                }
+            }
         }
         lastFilmKey = null;
         refreshFilmBar();
@@ -2121,10 +2164,19 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         return f != null && favourites.contains(favKey(f));
     }
 
-    /** Brands in menu order; "Favourites" comes first once anything is marked. */
+    private int activeFavouriteCount() {
+        if (library == null || favourites.isEmpty()) return 0;
+        int n = 0;
+        for (FilmLibrary.Film f : library.all()) {
+            if (isFavourite(f)) n++;
+        }
+        return n;
+    }
+
+    /** Brands in menu order; "Favourites" comes first once at least one active film is marked. */
     private List<String> menuBrands() {
         List<String> out = new ArrayList<String>();
-        if (!favourites.isEmpty()) out.add(FAVOURITES);
+        if (activeFavouriteCount() > 0) out.add(FAVOURITES);
         out.addAll(library.brands());
         return out;
     }
@@ -2201,6 +2253,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     }
 
     private void closeMenu() {
+        commitPendingMenuFilm();
+        commitPendingLutPick();
         closeQrPopup();
         clearPendingConfirm();
         clearSdPreview();
@@ -2210,12 +2264,25 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     }
 
     private void menuSwitchTab(int dir) {
+        commitPendingMenuFilm();
+        commitPendingLutPick();
         clearPendingConfirm();
         menuTab = (menuTab + dir + TAB_ROWS.length) % TAB_ROWS.length;
         if (menuTabRow >= TAB_ROWS[menuTab].length) {
             menuTabRow = TAB_ROWS[menuTab].length - 1;
         }
         syncMenuRow();
+        if (menuTab == 0) {
+            syncMenuCursorToFilm();
+        } else if (menuTab == 1 && library != null) {
+            List<FilmLibrary.Film> savedCustom = library.byBrand(CustomLuts.BRAND);
+            if (film != null && CustomLuts.BRAND.equals(film.brand)) {
+                int idx = savedCustom.indexOf(film);
+                manageLutIdx = idx >= 0 ? idx : 0;
+            } else {
+                manageLutIdx = savedCustom.isEmpty() ? 0 : Math.max(0, Math.min(manageLutIdx, savedCustom.size() - 1));
+            }
+        }
         maybeRefreshTabSdData();
         if (menuRow == ROW_LUT_IMPORT) scheduleSdPreview();
         else clearSdPreview();
@@ -2223,6 +2290,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     }
 
     private void menuMove(int dir) {
+        int prevRow = menuRow;
         clearPendingConfirm();
         int len = TAB_ROWS[menuTab].length;
         if (menuTabRow < 0) {
@@ -2233,6 +2301,12 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             else menuTabRow = next;
         }
         syncMenuRow();
+        if ((prevRow == ROW_BRAND || prevRow == ROW_FILM) && menuRow != ROW_BRAND && menuRow != ROW_FILM) {
+            commitPendingMenuFilm();
+        }
+        if (prevRow == ROW_LUT_PICK && menuRow != ROW_LUT_PICK) {
+            commitPendingLutPick();
+        }
         if (menuRow == ROW_LUT_IMPORT) scheduleSdPreview();
         else clearSdPreview();
         refreshMenu();
@@ -2244,28 +2318,29 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         List<String> brands = menuBrands();
         switch (menuRow) {
             case ROW_BRAND:
-                menuBrand = (menuBrand + dir + brands.size()) % brands.size();
-                menuFilm = 0;
-                scheduleMenuFilm();
+                if (!brands.isEmpty()) {
+                    menuBrand = (Math.max(0, Math.min(menuBrand, brands.size() - 1)) + dir + brands.size()) % brands.size();
+                    menuFilm = 0;
+                    scheduleMenuFilm();
+                }
                 break;
             case ROW_FILM: {
-                List<FilmLibrary.Film> list = menuFilms(brands.get(Math.min(menuBrand, brands.size() - 1)));
-                if (!list.isEmpty()) {
-                    menuFilm = (menuFilm + dir + list.size()) % list.size();
-                    scheduleMenuFilm();
+                if (!brands.isEmpty()) {
+                    menuBrand = Math.max(0, Math.min(menuBrand, brands.size() - 1));
+                    List<FilmLibrary.Film> list = menuFilms(brands.get(menuBrand));
+                    if (!list.isEmpty()) {
+                        menuFilm = (Math.max(0, Math.min(menuFilm, list.size() - 1)) + dir + list.size()) % list.size();
+                        scheduleMenuFilm();
+                    }
                 }
                 break;
             }
             case ROW_FAV:
                 toggleFavourite();
-                if (FAVOURITES.equals(brands.get(Math.min(menuBrand, brands.size() - 1))) && favourites.isEmpty()) {
-                    menuBrand = 0;
-                    menuFilm = 0;
-                }
-                break;
+                return;
             case ROW_FAV_FILTER:
                 favOnly = !favOnly;
-                if (favOnly && favourites.isEmpty()) {
+                if (favOnly && activeFavouriteCount() == 0) {
                     showMessage("Mark favourites first (Favourite row or C2)");
                 } else {
                     showMessage(favOnly ? "Rear dial cycles Favourites only" : "Rear dial controls Aperture");
@@ -2283,8 +2358,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 if (customList.isEmpty()) {
                     showMessage("No saved LUTs. Run Add from SD first");
                 } else {
-                    manageLutIdx = (Math.min(manageLutIdx, customList.size() - 1) + dir + customList.size()) % customList.size();
-                    selectFilm(customList.get(manageLutIdx));
+                    manageLutIdx = (Math.max(0, Math.min(manageLutIdx, customList.size() - 1)) + dir + customList.size()) % customList.size();
+                    scheduleLutPick();
                 }
                 break;
             }
@@ -2741,47 +2816,70 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             }
             final File f = sdLutFiles.get(sdImportIdx);
             final String cacheKey = f.getAbsolutePath() + "|" + f.length();
-            final String cleanName = (f.getName().toUpperCase().endsWith(".XMP") ? "[XMP] " : "[LUT] ")
-                    + f.getName().replaceFirst("\\.[^.]+$", "").replace('_', ' ');
+            final String cleanName = CustomLuts.expectedLabel(f);
             FilmLibrary.Look cached = sdPreviewCache.get(cacheKey);
             if (cached != null) {
+                sdPreviewGen.incrementAndGet();
                 sdPreviewLook = cached;
                 sdPreviewName = cleanName;
                 applyLook();
                 refreshFilmBar();
                 return;
             }
-            final int gen = ++sdPreviewGen;
-            final File card = Environment.getExternalStorageDirectory();
+            sdPreviewGen.incrementAndGet();
             sdPreviewName = cleanName + " ...";
             refreshFilmBar();
+            synchronized (sdPreviewLock) {
+                sdPreviewPendingFile = f;
+                if (sdPreviewWorkerRunning) return;
+                sdPreviewWorkerRunning = true;
+            }
+            final File card = Environment.getExternalStorageDirectory();
             new Thread(new Runnable() {
                 public void run() {
                     android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-                    try {
-                        final FilmLibrary.Look lk = new CustomLuts(card).previewSdFile(f);
-                        runOnUiThread(new Runnable() {
-                            public void run() {
-                                if (pausing || gen != sdPreviewGen || !menuOpen || menuRow != ROW_LUT_IMPORT) return;
-                                if (sdPreviewCache.size() >= 24) sdPreviewCache.clear();
-                                sdPreviewCache.put(cacheKey, lk);
-                                sdPreviewLook = lk;
-                                sdPreviewName = cleanName;
-                                applyLook();
-                                refreshFilmBar();
+                    CustomLuts helper = new CustomLuts(card);
+                    while (true) {
+                        final File next;
+                        final int gen;
+                        synchronized (sdPreviewLock) {
+                            next = sdPreviewPendingFile;
+                            sdPreviewPendingFile = null;
+                            if (next == null) {
+                                sdPreviewWorkerRunning = false;
+                                return;
                             }
-                        });
-                    } catch (final Throwable t) {
-                        runOnUiThread(new Runnable() {
-                            public void run() {
-                                if (pausing || gen != sdPreviewGen) return;
-                                sdPreviewLook = null;
-                                sdPreviewName = null;
-                                applyLook();
-                                refreshFilmBar();
-                                showMessage("Preview failed " + f.getName() + ": " + t.getMessage());
-                            }
-                        });
+                            gen = sdPreviewGen.get();
+                        }
+                        if (pausing || gen != sdPreviewGen.get()) continue;
+                        final String nextKey = next.getAbsolutePath() + "|" + next.length();
+                        final String nextName = CustomLuts.expectedLabel(next);
+                        try {
+                            final FilmLibrary.Look lk = helper.previewSdFile(next, sdPreviewGen, gen);
+                            if (lk == null || pausing || gen != sdPreviewGen.get()) continue;
+                            runOnUiThread(new Runnable() {
+                                public void run() {
+                                    if (pausing || gen != sdPreviewGen.get() || !menuOpen || menuRow != ROW_LUT_IMPORT) return;
+                                    if (sdPreviewCache.size() >= 24) sdPreviewCache.clear();
+                                    sdPreviewCache.put(nextKey, lk);
+                                    sdPreviewLook = lk;
+                                    sdPreviewName = nextName;
+                                    applyLook();
+                                    refreshFilmBar();
+                                }
+                            });
+                        } catch (final Throwable t) {
+                            runOnUiThread(new Runnable() {
+                                public void run() {
+                                    if (pausing || gen != sdPreviewGen.get()) return;
+                                    sdPreviewLook = null;
+                                    sdPreviewName = null;
+                                    applyLook();
+                                    refreshFilmBar();
+                                    showMessage("Preview failed " + next.getName() + ": " + t.getMessage());
+                                }
+                            });
+                        }
                     }
                 }
             }, "sd-lut-preview").start();
@@ -2794,12 +2892,15 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             clearSdPreview();
             return;
         }
-        handler.postDelayed(sdPreviewRunnable, 160L);
+        handler.postDelayed(sdPreviewRunnable, 240L);
     }
 
     private void clearSdPreview() {
         handler.removeCallbacks(sdPreviewRunnable);
-        sdPreviewGen++;
+        sdPreviewGen.incrementAndGet();
+        synchronized (sdPreviewLock) {
+            sdPreviewPendingFile = null;
+        }
         boolean hadPreview = (sdPreviewLook != null || sdPreviewName != null);
         sdPreviewLook = null;
         sdPreviewName = null;
@@ -2894,10 +2995,12 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                             library.setCustom(custom);
                             if (ok[0]) {
                                 clearSdPreview();
-                                String wantName = (target.getName().toUpperCase().endsWith(".XMP") ? "[XMP] " : "[LUT] ")
-                                        + target.getName().replaceFirst("\\.[^.]+$", "").replace('_', ' ');
+                                String wantName = InternalLuts.sanitize(CustomLuts.expectedLabel(target));
                                 FilmLibrary.Film added = library.findByName(CustomLuts.BRAND, wantName);
                                 if (added != null) {
+                                    lookCache.remove(added.file);
+                                    look = null;
+                                    film = null;
                                     manageLutIdx = Math.max(0, custom.indexOf(added));
                                     selectFilm(added);
                                     syncMenuCursorToFilm();
@@ -2991,7 +3094,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             confirmYesBtn.setTextColor(confirmChoiceYes ? 0xFF0B0D10 : 0x99FFFFFF);
             confirmYesBtn.setBackgroundResource(confirmChoiceYes ? R.drawable.hud_confirm_btn_yes : R.drawable.hud_confirm_btn_idle);
         }
-        if (root != null) root.invalidate();
+        confirmOverlay.invalidate();
     }
 
     private void cancelConfirm(boolean announce) {
@@ -3018,11 +3121,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
 
     private void requestDeleteBrandConfirm(String brandName) {
         if (library == null) return;
-        if (brandName == null || FAVOURITES.equals(brandName)) {
-            brandName = (film != null && film.brand != null) ? film.brand : null;
-        }
-        if (brandName == null || brandName.length() == 0) {
-            showMessage("Select a real brand to delete");
+        if (brandName == null || brandName.length() == 0 || FAVOURITES.equals(brandName)) {
+            showMessage("Highlight a real brand to delete");
             return;
         }
         List<FilmLibrary.Film> list = library.byBrand(brandName);
@@ -3262,8 +3362,21 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                             library.setCustom(custom);
                             if (!custom.isEmpty()) log("saved custom LUTs/XMP active: " + custom.size());
                             if (forceReimport) {
+                                lookCache.clear();
+                                look = null;
+                                if (!custom.isEmpty()) {
+                                    FilmLibrary.Film keep = (film != null && CustomLuts.BRAND.equals(film.brand))
+                                            ? library.findByName(CustomLuts.BRAND, film.name) : null;
+                                    FilmLibrary.Film next = keep != null ? keep : custom.get(0);
+                                    manageLutIdx = Math.max(0, custom.indexOf(next));
+                                    film = null;
+                                    selectFilm(next);
+                                }
+                                syncMenuCursorToFilm();
                                 showMessage(custom.isEmpty() ? "No valid LUT/XMP found in SD /LUTS/"
                                         : "Saved " + custom.size() + " LUT/XMP in camera memory");
+                                refreshAll();
+                                return;
                             }
                             if (pendingFilmKey != null) {
                                 FilmLibrary.Film f = matchPendingCustomFilm();
@@ -3352,16 +3465,60 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
 
     /** Applies the highlighted film after a short pause, so scrolling quickly doesn't flood the pipeline. */
     private void scheduleMenuFilm() {
+        pendingMenuFilm = true;
         handler.removeCallbacks(menuApply);
-        handler.postDelayed(menuApply, 250);
+        handler.postDelayed(menuApply, 140);
+    }
+
+    private void commitPendingMenuFilm() {
+        if (!pendingMenuFilm) return;
+        handler.removeCallbacks(menuApply);
+        pendingMenuFilm = false;
+        if (library == null) return;
+        List<String> brands = menuBrands();
+        if (brands.isEmpty()) return;
+        menuBrand = Math.max(0, Math.min(menuBrand, brands.size() - 1));
+        List<FilmLibrary.Film> list = menuFilms(brands.get(menuBrand));
+        if (!list.isEmpty()) {
+            menuFilm = Math.max(0, Math.min(menuFilm, list.size() - 1));
+            selectFilm(list.get(menuFilm));
+        }
     }
 
     private final Runnable menuApply = new Runnable() {
         public void run() {
-            if (!menuOpen) return;
-            List<String> brands = menuBrands();
-            List<FilmLibrary.Film> list = menuFilms(brands.get(Math.min(menuBrand, brands.size() - 1)));
-            if (menuFilm < list.size()) selectFilm(list.get(menuFilm));
+            if (!menuOpen) {
+                pendingMenuFilm = false;
+                return;
+            }
+            commitPendingMenuFilm();
+        }
+    };
+
+    private void scheduleLutPick() {
+        pendingLutPick = true;
+        handler.removeCallbacks(lutPickApply);
+        handler.postDelayed(lutPickApply, 140);
+    }
+
+    private void commitPendingLutPick() {
+        if (!pendingLutPick) return;
+        handler.removeCallbacks(lutPickApply);
+        pendingLutPick = false;
+        FilmLibrary.Film target = currentManagedCustomLut();
+        if (target != null) {
+            selectFilm(target);
+            syncMenuCursorToFilm();
+        }
+    }
+
+    private final Runnable lutPickApply = new Runnable() {
+        public void run() {
+            if (!menuOpen) {
+                pendingLutPick = false;
+                return;
+            }
+            commitPendingLutPick();
         }
     };
 
@@ -3378,7 +3535,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 return highlightedFilm == null ? "-"
                         : (isFavourite(highlightedFilm) ? "\u2665 Saved in Favourites" : "Off  (turn to mark \u2665)");
             case ROW_FAV_FILTER:
-                return favOnly ? "On  (" + favourites.size() + " \u2665, Rear dial)" : "Off  (Rear dial = Aperture)";
+                return favOnly ? "On  (" + activeFavouriteCount() + " \u2665, Rear dial)" : "Off  (Rear dial = Aperture)";
             case ROW_STRENGTH:
                 return strength + "%";
             case ROW_LUT_PICK: {
@@ -3394,13 +3551,12 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 }
                 return "Import ALL SD (" + sdLutFiles.size() + " files)";
             case ROW_LUT_DELETE: {
-                FilmLibrary.Film delTarget = film != null ? film : currentManagedCustomLut();
-                return delTarget == null ? "-" : "[" + delTarget.brand + "] " + delTarget.name;
+                FilmLibrary.Film delTarget = currentManagedCustomLut();
+                return delTarget == null ? "None saved" : delTarget.name;
             }
             case ROW_BRAND_DELETE: {
-                String delBrandName = (film != null && film.brand != null) ? film.brand : CustomLuts.BRAND;
-                int delBrandCount = library.byBrand(delBrandName).size();
-                return delBrandCount == 0 ? "Empty" : delBrandName + " (" + delBrandCount + " films)";
+                int delBrandCount = library.byBrand(CustomLuts.BRAND).size();
+                return delBrandCount == 0 ? "None saved" : "My LUTs (" + delBrandCount + " LUTs)";
             }
             case ROW_BUILTIN_RESTORE:
                 return hiddenFilms.isEmpty() ? "All active" : "Restore " + hiddenFilms.size() + " removed";
@@ -3472,11 +3628,14 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         if (menuTab == 0) {
             List<String> brands = menuBrands();
             brandsCount = brands.size();
-            menuBrand = Math.min(menuBrand, brandsCount - 1);
-            brand = brands.get(menuBrand);
-            filmList = menuFilms(brand);
-            if (!filmList.isEmpty()) {
-                highlightedFilm = filmList.get(Math.min(menuFilm, filmList.size() - 1));
+            if (brandsCount > 0) {
+                menuBrand = Math.max(0, Math.min(menuBrand, brandsCount - 1));
+                brand = brands.get(menuBrand);
+                filmList = menuFilms(brand);
+                if (!filmList.isEmpty()) {
+                    menuFilm = Math.max(0, Math.min(menuFilm, filmList.size() - 1));
+                    highlightedFilm = filmList.get(menuFilm);
+                }
             }
         }
 
@@ -3568,8 +3727,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         else if (menuRow == ROW_FAV_FILTER) hint = "When On, rear dial cycles Favourites only";
         else if (menuRow == ROW_LUT_PICK) hint = "\u25c0/\u25b6/Wheel: preview saved LUT   DEL(C4): Hapus";
         else if (menuRow == ROW_LUT_IMPORT) hint = "\u25c0/\u25b6: Preview SD   Enter: Simpan ke kamera";
-        else if (menuRow == ROW_LUT_DELETE) hint = "Enter: Hapus film";
-        else if (menuRow == ROW_BRAND_DELETE) hint = "Enter: Hapus brand";
+        else if (menuRow == ROW_LUT_DELETE) hint = "Enter: Hapus LUT terpilih";
+        else if (menuRow == ROW_BRAND_DELETE) hint = "Enter: Hapus semua LUT tersimpan";
         else if (menuRow == ROW_BUILTIN_RESTORE) hint = "Enter: Pulihkan";
         else if (menuRow == ROW_FAREA) hint = "Flexible Spot: D-pad moves point, Centre resets";
         else if (menuRow == ROW_TRACKING) hint = "When On: press Centre in live view to lock/track object";
@@ -4739,7 +4898,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             case ScalarInput.ISV_DIAL_2_COUNTERCW: {
                 int dir = scan == ScalarInput.ISV_DIAL_2_CLOCKWISE ? 1 : -1;
                 if (menuOpen) menuSwitchTab(dir);
-                else if (favOnly && !favourites.isEmpty()) stepFavouriteFilm(dir);
+                else if (favOnly && activeFavouriteCount() > 0) stepFavouriteFilm(dir);
                 else stepAperture(dir);
                 return true;
             }
@@ -4779,17 +4938,31 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             }
             case ScalarInput.ISV_KEY_ENTER:
                 if (menuOpen) {
+                    commitPendingMenuFilm();
+                    commitPendingLutPick();
                     if (menuTabRow < 0) {
                         menuTabRow = 0;
                         syncMenuRow();
                         if (menuRow == ROW_LUT_IMPORT) scheduleSdPreview();
                         refreshMenu();
+                    } else if (menuRow == ROW_LUT_PICK) {
+                        FilmLibrary.Film target = currentManagedCustomLut();
+                        if (target == null) {
+                            showMessage("No saved LUTs. Run Add from SD first");
+                        } else {
+                            selectFilm(target);
+                            syncMenuCursorToFilm();
+                            closeMenu();
+                        }
                     } else if (menuRow == ROW_LUT_IMPORT) {
                         requestImportSdConfirm();
                     } else if (menuRow == ROW_LUT_DELETE) {
-                        requestDeleteFilmConfirm(film != null ? film : currentManagedCustomLut());
+                        FilmLibrary.Film delTarget = currentManagedCustomLut();
+                        if (delTarget == null) showMessage("No saved LUTs to delete");
+                        else requestDeleteFilmConfirm(delTarget);
                     } else if (menuRow == ROW_BRAND_DELETE) {
-                        requestDeleteBrandConfirm((film != null && film.brand != null) ? film.brand : CustomLuts.BRAND);
+                        if (library.byBrand(CustomLuts.BRAND).isEmpty()) showMessage("No saved LUTs to delete");
+                        else requestDeleteBrandConfirm(CustomLuts.BRAND);
                     } else if (menuRow == ROW_BUILTIN_RESTORE) {
                         requestRestoreBuiltinConfirm();
                     } else if (menuRow == ROW_FRAME_IMPORT) {
@@ -4831,22 +5004,25 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             case ScalarInput.ISV_KEY_DELETE:
             case ScalarInput.ISV_KEY_SK2:
                 if (menuOpen) {
+                    commitPendingMenuFilm();
+                    commitPendingLutPick();
                     if (menuRow == ROW_FILM) {
                         List<String> brands = menuBrands();
-                        String b = brands.get(Math.min(menuBrand, brands.size() - 1));
+                        String b = brands.get(Math.max(0, Math.min(menuBrand, brands.size() - 1)));
                         List<FilmLibrary.Film> list = menuFilms(b);
-                        FilmLibrary.Film target = list.isEmpty() ? film : list.get(Math.min(menuFilm, list.size() - 1));
+                        FilmLibrary.Film target = list.isEmpty() ? film : list.get(Math.max(0, Math.min(menuFilm, list.size() - 1)));
                         requestDeleteFilmConfirm(target);
-                    } else if (menuRow == ROW_LUT_PICK) {
-                        requestDeleteFilmConfirm(currentManagedCustomLut());
-                    } else if (menuRow == ROW_LUT_DELETE) {
-                        requestDeleteFilmConfirm(film != null ? film : currentManagedCustomLut());
+                    } else if (menuRow == ROW_LUT_PICK || menuRow == ROW_LUT_DELETE) {
+                        FilmLibrary.Film delTarget = currentManagedCustomLut();
+                        if (delTarget == null) showMessage("No saved LUTs to delete");
+                        else requestDeleteFilmConfirm(delTarget);
                     } else if (menuRow == ROW_BRAND) {
                         List<String> brands = menuBrands();
-                        String b = brands.get(Math.min(menuBrand, brands.size() - 1));
+                        String b = brands.get(Math.max(0, Math.min(menuBrand, brands.size() - 1)));
                         requestDeleteBrandConfirm(b);
                     } else if (menuRow == ROW_BRAND_DELETE) {
-                        requestDeleteBrandConfirm((film != null && film.brand != null) ? film.brand : CustomLuts.BRAND);
+                        if (library.byBrand(CustomLuts.BRAND).isEmpty()) showMessage("No saved LUTs to delete");
+                        else requestDeleteBrandConfirm(CustomLuts.BRAND);
                     } else if (menuRow == ROW_FRAME_PICK || menuRow == ROW_FRAME_DELETE) {
                         requestDeleteFrameConfirm();
                     } else {

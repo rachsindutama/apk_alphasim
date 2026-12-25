@@ -324,7 +324,7 @@ public class InternalLuts {
         tmp.renameTo(dismissedFile);
     }
 
-    private static String sanitize(String s) {
+    public static String sanitize(String s) {
         if (s == null) return "";
         return s.replace('|', ' ').replace('\n', ' ').replace('\r', ' ').trim();
     }

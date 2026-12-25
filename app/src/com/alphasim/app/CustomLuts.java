@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The user's own .cube LUTs and .xmp presets from the LUTS folder on the card.
@@ -29,16 +30,27 @@ public class CustomLuts {
         void onLog(String msg);
     }
 
-    private final File lutDir, fallbackLutDir, cacheDir;
+    private final File lutDir, altLutDir, fallbackLutDir, cacheDir;
 
     public CustomLuts(File cardRoot) {
         lutDir = new File(cardRoot, "LUTS");
+        altLutDir = new File(new File(cardRoot, "ALPHASIM"), "LUTS");
         fallbackLutDir = new File("/mnt/sdcard/LUTS");
         cacheDir = new File(new File(cardRoot, "ALPHASIM"), "LUTCACHE");
     }
 
     private File resolveLutDir() {
-        return lutDir.isDirectory() ? lutDir : fallbackLutDir;
+        if (!scanPresetFiles(lutDir).isEmpty()) return lutDir;
+        if (!scanPresetFiles(altLutDir).isEmpty()) return altLutDir;
+        if (!scanPresetFiles(fallbackLutDir).isEmpty()) return fallbackLutDir;
+        if (lutDir.isDirectory()) return lutDir;
+        if (altLutDir.isDirectory()) return altLutDir;
+        return fallbackLutDir;
+    }
+
+    /** Returns the canonical label stored in InternalLuts for an SD .xmp/.cube/.cub file. */
+    public static String expectedLabel(File f) {
+        return (isXmpFile(f) ? "[XMP] " : "[LUT] ") + displayName(f);
     }
 
     private static List<File> scanPresetFiles(File dir) {
@@ -93,7 +105,16 @@ public class CustomLuts {
      * without writing anything to the SD card or camera internal memory.
      */
     public FilmLibrary.Look previewSdFile(File f) throws IOException {
+        return previewSdFile(f, null, 0);
+    }
+
+    /**
+     * Fast, abortable variant for interactive SD LUT preview.
+     * Returns null immediately when cancelled via genCounter != expectedGen.
+     */
+    public FilmLibrary.Look previewSdFile(File f, AtomicInteger genCounter, int expectedGen) throws IOException {
         if (!existsFile(f)) throw new IOException("SD LUT file missing");
+        if (genCounter != null && genCounter.get() != expectedGen) return null;
         if (isXmpFile(f)) {
             return XmpParser.loadCached(f);
         }
@@ -103,7 +124,9 @@ public class CustomLuts {
             return FilmLibrary.load(null, cached);
         }
         Cube cube = Cube.load(f);
-        LutParams p = Decomposer.decompose(cube);
+        if (genCounter != null && genCounter.get() != expectedGen) return null;
+        LutParams p = Decomposer.decomposeFast(cube, genCounter, expectedGen);
+        if (p == null) return null;
         FilmLibrary.Look lk = new FilmLibrary.Look();
         System.arraycopy(p.gamma, 0, lk.gamma, 0, 1024);
         System.arraycopy(p.matrix, 0, lk.matrix, 0, 9);
@@ -204,19 +227,18 @@ public class CustomLuts {
         if (listener != null) {
             listener.onLog("Syncing " + dir.getAbsolutePath() + ": " + items.size() + " SD presets (internal=" + saved.size() + ")");
         }
-        cacheDir.mkdirs();
 
-        // Phase 1: Sync .XMP presets and copy any already-cached SD .BIN files into internal storage
+        // Phase 1: Sync .XMP presets and copy any already-cached SD .BIN files into internal storage (SD stays read-only)
         List<File> toConvert = new ArrayList<File>();
         boolean updated = false;
         for (File f : items) {
             if (isXmpFile(f)) {
-                String label = "[XMP] " + displayName(f);
+                String label = expectedLabel(f);
                 if (!forceReimport && store.isSavedOrDismissed(label)) continue;
                 if (importXmpToStore(f, store, listener)) updated = true;
                 continue;
             }
-            String label = "[LUT] " + displayName(f);
+            String label = expectedLabel(f);
             if (!forceReimport && store.isSavedOrDismissed(label)) continue;
             File cache = cacheFile(f);
             if (existsFile(badFile(f))) continue;
@@ -230,7 +252,7 @@ public class CustomLuts {
             listener.onProgress(store.loadSaved());
         }
 
-        // Phase 2: Convert remaining uncached .cube/.cub files smallest-first and persist internally
+        // Phase 2: Convert remaining uncached .cube/.cub files smallest-first and persist internally (SD stays read-only)
         Collections.sort(toConvert, new Comparator<File>() {
             public int compare(File a, File b) {
                 long diff = a.length() - b.length();
@@ -240,7 +262,7 @@ public class CustomLuts {
         int converted = 0;
         int totalConvert = toConvert.size();
         for (File f : toConvert) {
-            if (convertCubeToStore(f, ++converted, totalConvert, store, listener, true, true) && listener != null) {
+            if (convertCubeToStore(f, ++converted, totalConvert, store, listener, false, false) && listener != null) {
                 listener.onProgress(store.loadSaved());
             }
         }

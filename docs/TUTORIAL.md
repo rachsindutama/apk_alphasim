@@ -21,7 +21,7 @@ Tekan tombol **`Fn`** untuk membuka menu. Gunakan **Roda Atas 1 / 2** atau **`�
 | Tab | Pengaturan | Fungsi |
 | :--- | :--- | :--- |
 | **`FILM`** | Brand, Film, Strength, Favourite, Favs filter | Pilih simulasi film bawaan (0–100% kekuatan), tandai favorit (`C2`), dan aktifkan filter agar roda belakang memutar favorit saja. |
-| **`MY LUTS`** | Saved LUT, Add from SD, Delete Film, Delete Brand, Restore Builtin | Kelola LUT `.cube`/`.xmp` yang tersimpan di internal kamera, *live preview* dari SD `/LUTS/`, hapus film/brand, atau pulihkan film bawaan. |
+| **`MY LUTS`** | Saved LUT, Add from SD, Delete LUT, Delete All LUTs, Restore Builtin | Kelola LUT `.cube`/`.xmp` yang tersimpan di internal kamera, *live preview* dari SD `/LUTS/` (atau `/ALPHASIM/LUTS/`), hapus LUT terpilih/semua LUT custom, atau pulihkan film bawaan. |
 | **`CAMERA`** | Drive mode, Focus mode, Focus area, Lock-on AF, Metering | Atur Single/Continuous Burst/Self-Timer, AF-S/AF-C/AF-A/DMF/MF, Wide/Zone/Center/Flexible Spot (S/M/L), Lock-on AF, dan Metering. |
 | **`COLOR`** | WB, Kelvin, D-Range, Framing guide | White balance preset, suhu Kelvin (kelipatan 100K), DRO/D-Range, dan garis bantu komposisi (`3×3`, `16:9`, `4:5`, `2.35:1`, kombinasi). |
 | **`EFFECTS`** | Halation, Grain, Copy size, RAW format | Efek halation & film grain pada salinan foto di `ALPHASIM/DEV/`, resolusi salinan (`Small 1500 px` / `Large 3000 px`), dan kompresi RAW. |

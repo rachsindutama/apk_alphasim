@@ -14,7 +14,7 @@
 | Info | Detail |
 | :--- | :--- |
 | **Package** | `com.alphasim.app` |
-| **Versi** | `1.16.4` (`versionCode 87`) |
+| **Versi** | `1.16.5` (`versionCode 88`) |
 | **Target Kamera** | Sony A7II (diuji di firmware Android 2.3.7 / API 10) |
 | **APK Siap Pasang** | [`app/alphasim.apk`](app/alphasim.apk) |
 | **Dokumentasi** | [Tutorial Lengkap](docs/TUTORIAL.md) · [Riwayat Update (Changelog)](CHANGELOG.md) |
@@ -78,9 +78,11 @@ SDCARD/
 
 ---
 
-## Update Terbaru (`v1.16.4`)
+## Update Terbaru (`v1.16.5`)
 
-- Nama aplikasi & file APK diubah ke huruf kecil **`alphasim`** (`app/alphasim.apk`).
+- **Fix Menu `FILM` & `MY LUTS`:** sinkronisasi kursor antar tab, *commit* pilihan tertunda, hitung favorit aktif akurat, `Delete LUT` / `Delete All LUTs` khusus custom LUT, dan SD tetap *read-only* saat import massal.
+- **Preview LUT Lebih Cepat:** `decomposeFast` (`12³ / 10 iterasi` + abort otomatis), worker serial tunggal, `lookCache` 48 entri, dan dialog `Tidak | Ya` bebas *overdraw* layar penuh.
+- **Fix SSID / Password / Web URL Wi-Fi:** filter ketat interface Wi-Fi (hapus *fallback* `usb0`/`eth0`/`169.254.*`), pembacaan SSID/PSK menyeluruh dari `DirectConfiguration` / `getMyDevice()` / `wifiSetting`, dan log diagnostik interface.
 
 - **Fix Hotspot Wi-Fi Direct Sony A7II:** hapus *race condition* `wifi-stop` vs `wifi-hotspot-start`, tunggu `WIFI_STATE_ENABLED` & `DIRECT_STATE_ENABLED`, fallback `startGo(savedId → PERSISTENT_GO → TEMPORARY_GO)`, prioritas IP `getIfName()`, tambah `CHANGE_NETWORK_STATE`, dan diagnostik `DirectError`.
 
