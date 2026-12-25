@@ -1,0 +1,63 @@
+# Changelog — ALPHASIM
+
+Semua perubahan penting pada proyek **ALPHASIM** (`com.alphasim.app`) dicatat di sini.
+
+---
+
+## [1.16.1] — `versionCode 84` (2026-12-25)
+- **Rebrand penuh ke `ALPHASIM`:**
+  - Rename `FilmSimActivity.java` → `AlphaSimActivity.java`.
+  - Rename tema `FilmSimTheme` → `AlphaSimTheme`.
+  - Ganti nama `SharedPreferences` dari `"filmsim"` → `"alphasim"`.
+  - Ganti path folder SD dari `FILMSIM/` → `ALPHASIM/` (`ALPHASIM/DEV`, `ALPHASIM/FRAMES`, `ALPHASIM/LUTCACHE`, `ALPHASIM/SHOTS.TXT`, `ALPHASIM/LOG.TXT`).
+  - Perbarui `build.sh` (`CN=ALPHASIM Debug`).
+- **APK & Dokumentasi di GitHub:**
+  - Menyertakan prebuilt [`app/ALPHASIM.apk`](app/ALPHASIM.apk) langsung di repository.
+  - Menambahkan dokumentasi lengkap: [`README.md`](README.md), [`docs/TUTORIAL.md`](docs/TUTORIAL.md), dan [`CHANGELOG.md`](CHANGELOG.md).
+
+## [1.16.0] — `versionCode 83` (2026-12-25)
+- Ganti nama aplikasi, package Android, judul web gallery, dan nama file APK menjadi **`ALPHASIM`**:
+  - `package="com.alphasim.app"` (memindahkan 19 file Java dari `com.filmsim.app` ke `com.alphasim.app`).
+  - `app_name="ALPHASIM"`.
+  - Output APK: `app/ALPHASIM.apk`.
+  - Rename SVG logo menjadi `app/logo_alphasim.svg`.
+
+## [1.15.6] — `versionCode 82` (2026-12-25)
+- **Logo Vektor Baru:** membuat ulang logo aplikasi sebagai SVG vektor murni ([`app/logo_alphasim.svg`](app/logo_alphasim.svg)) dengan latar transparan (`alpha = 0`).
+- Merender ikon aplikasi anti-aliased multi-density (*multi-step bicubic downscale*) untuk `drawable-xhdpi` (`192×192`), `drawable-hdpi` (`144×144`), `drawable-mdpi` (`96×96`), dan `drawable` (`96×96`).
+
+## [1.15.5] — `versionCode 81` (2026-12-25)
+- **Auto Cutout Masking (`analyzeFrameImg`):** galeri web dan ekspor Canvas `framed_<nama>.jpg` otomatis memindai lubang dalam bingkai PNG custom memakai *flood-fill*.
+- Foto otomatis masuk tepat di dalam lubang bingkai (termasuk bingkai bunga/Vecteezy dengan tepi luar transparan) dengan **0 pixel bocor ke luar garis bingkai**.
+
+## [1.15.4] — `versionCode 80` (2026-12-25)
+- Menjaga rasio asli PNG custom (`object-fit: contain` untuk overlay, `object-fit: cover` + *center-crop* Canvas saat unduh) agar bingkai tidak melar/gepeng.
+- Memperbesar ukuran preview lightbox agar proporsional penuh terhadap layar.
+
+## [1.15.3] — `versionCode 79` (2026-12-25)
+- **Tab Khusus `FRAMES` (Menu 7 Tab):** menambahkan tab `FRAMES` sejajar dengan `MY LUTS` (`Saved Frame`, `Add Frame SD`, `Delete Frame`).
+- **Penyimpanan Internal (`InternalFrames.java`):** bingkai PNG custom disalin dari SD Card (`/FRAMES/` atau `/ALPHASIM/FRAMES/`) ke `getFilesDir()/saved_frames` agar tahan ganti/format MMC.
+- Validasi magic header PNG asli, sanitasi nama file, batas maks `4 MB` / `32` bingkai, dan konfirmasi **`Tidak | Ya`** untuk import & hapus.
+
+## [1.15.2] — `versionCode 78` (2026-12-25)
+- Menghapus seluruh bingkai bawaan; bingkai dikhususkan **hanya untuk PNG custom**.
+- Mengunci pengaturan bingkai **hanya di menu kamera** (menghapus semua tombol, pilihan, upload, input teks/warna dari webserver tamu).
+- `GET /api/config` hanya mengirim bingkai aktif kamera; `GET /frame` mengembalikan `403` jika bingkai `Off` atau bukan bingkai aktif.
+
+## [1.14.x] — Public Wi-Fi File Server, QR Code & Penyederhanaan UI
+- **Public Read-Only Wi-Fi File Server (`CameraFileServer.java` & `CameraWifiHelper.java`):**
+  - Tab khusus **`SERVER`** mendukung `Hotspot (AP)` dan `Wi-Fi LAN`.
+  - Arsitektur ringan: pool 3 worker, bounded socket queue, buffer 32 KB *reusable*, `TCP_NODELAY`, ekstraksi thumbnail EXIF *zero-decode*, LRU `thumbCache` (64 entri), `ETag`/`304`, dan `PauseCheck` agar pemotretan tetap diprioritaskan.
+  - Keamanan *read-only*: ekstensi non-media (`.cube`/`.xmp`/sistem) diblokir `403`, method non-GET/HEAD ditolak `405`.
+- **QR Code Web URL (`QrCode.java`):** encoder ISO/IEC 18004 pure-Java (Byte mode, ECC M, V1–V6) khusus baris `Web URL`.
+- **Galeri Tamu Matte Black (`#0a0a0a`):** tampilan editorial bersih dengan tab `Semua | Foto | RAW | Video`, tile `3:2`, dan *lightbox* `#000` dengan navigasi `‹`/`›`.
+- **Modal Konfirmasi `Tidak | Ya` Minimalis:** wajib untuk semua aksi sensitif (hapus film/brand, restore, import SD, nyala/mati/ubah server).
+- **Optimasi Playback:** menghapus *Light leak*, shortcut `up/down: film`, dan *Darkroom* playback yang berat; mengganti scroll galeri & dial menjadi *infinite loop*.
+
+## [1.13.x] & Sebelumnya — HUD 640×480, Custom LUT/XMP, & Lock-on AF
+- Redesain **Minimal EVF HUD 640×480** khusus Sony A7II dengan persentase baterai (`%`), kontras tinggi, *Framing Guides* (`3×3`, `16:9`, `4:5`, `2.35:1`), dan *auto-dimming* 15 detik.
+- **Dukungan `.xmp` ringan (`XmpParser.java`)** berdampingan dengan `.cube` menggunakan `XmlPullParser`, interpolasi linear ringan, dan *in-memory cache*.
+- **Penyimpanan LUT Internal (`InternalLuts.java`):** simpan preset custom dari SD `/LUTS/` ke internal kamera (`saved_luts`) dengan *live preview* sebelum import.
+- **Kontrol Dial-First:** Roda Atas 1 = Shutter, Roda Atas 2 = Diafragma, Roda Belakang = ISO.
+- **Lock-on AF & Shutter Cepat:** tracking objek 3-tier + optimasi agar shutter langsung jepret saat fokus tercapai (minim *focus breathing*).
+- **Skrip Pendamping:** [`tools/xmp_to_cube.py`](tools/xmp_to_cube.py) untuk mengonversi preset `.xmp` Lightroom ke `.cube` 33-point.
