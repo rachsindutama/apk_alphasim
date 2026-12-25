@@ -949,7 +949,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
 
     @SuppressWarnings("rawtypes")
     private void readCapabilities() {
-        log("==== ALPHASIM on " + Build.MODEL + " sdk " + Build.VERSION.SDK_INT);
+        log("==== alphasim on " + Build.MODEL + " sdk " + Build.VERSION.SDK_INT);
         try {
             Camera.Parameters sup = camera.getSupportedParameters();
             CameraEx.ParametersModifier m = camera.createParametersModifier(sup);

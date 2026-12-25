@@ -1,8 +1,11 @@
-# Changelog — ALPHASIM
+# Changelog — alphasim
 
-Semua perubahan penting pada proyek **ALPHASIM** (`com.alphasim.app`) dicatat di sini.
+Semua perubahan penting pada proyek **alphasim** (`com.alphasim.app`) dicatat di sini.
 
 ---
+
+## [1.16.4] — `versionCode 87` (2026-12-25)
+- Mengubah nama aplikasi, judul web gallery, dan file APK dari `ALPHASIM` menjadi huruf kecil **`alphasim`** (`app/alphasim.apk`). Folder SD Card `ALPHASIM/` tetap kompatibel.
 
 ## [1.16.3] — `versionCode 86` (2026-12-25)
 - **Perbaikan Hotspot Wi-Fi Direct Sony A7II (`CameraWifiHelper.java`):**
@@ -21,21 +24,21 @@ Semua perubahan penting pada proyek **ALPHASIM** (`com.alphasim.app`) dicatat di
   - Memangkas repaint ganda di `repaintSoon()` & `refreshConfirmDialog()`, dan melonggarkan interval *idle poll* dari `2500 ms` ke `4000 ms`.
 
 ## [1.16.1] — `versionCode 84` (2026-12-25)
-- **Rebrand penuh ke `ALPHASIM`:**
+- **Rebrand penuh ke `alphasim`:**
   - Rename `FilmSimActivity.java` → `AlphaSimActivity.java`.
   - Rename tema `FilmSimTheme` → `AlphaSimTheme`.
   - Ganti nama `SharedPreferences` dari `"filmsim"` → `"alphasim"`.
   - Ganti path folder SD dari `FILMSIM/` → `ALPHASIM/` (`ALPHASIM/DEV`, `ALPHASIM/FRAMES`, `ALPHASIM/LUTCACHE`, `ALPHASIM/SHOTS.TXT`, `ALPHASIM/LOG.TXT`).
-  - Perbarui `build.sh` (`CN=ALPHASIM Debug`).
+  - Perbarui `build.sh` (`CN=alphasim Debug`).
 - **APK & Dokumentasi di GitHub:**
-  - Menyertakan prebuilt [`app/ALPHASIM.apk`](app/ALPHASIM.apk) langsung di repository.
+  - Menyertakan prebuilt [`app/alphasim.apk`](app/alphasim.apk) langsung di repository.
   - Menambahkan dokumentasi lengkap: [`README.md`](README.md), [`docs/TUTORIAL.md`](docs/TUTORIAL.md), dan [`CHANGELOG.md`](CHANGELOG.md).
 
 ## [1.16.0] — `versionCode 83` (2026-12-25)
-- Ganti nama aplikasi, package Android, judul web gallery, dan nama file APK menjadi **`ALPHASIM`**:
+- Ganti nama aplikasi, package Android, judul web gallery, dan nama file APK menjadi **`alphasim`**:
   - `package="com.alphasim.app"` (memindahkan 19 file Java dari `com.filmsim.app` ke `com.alphasim.app`).
-  - `app_name="ALPHASIM"`.
-  - Output APK: `app/ALPHASIM.apk`.
+  - `app_name="alphasim"`.
+  - Output APK: `app/alphasim.apk`.
   - Rename SVG logo menjadi `app/logo_alphasim.svg`.
 
 ## [1.15.6] — `versionCode 82` (2026-12-25)

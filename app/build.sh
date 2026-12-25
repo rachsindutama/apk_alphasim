@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds ALPHASIM for Sony PMCA cameras (Android 2.3.7 / API 10).
+# Builds alphasim for Sony PMCA cameras (Android 2.3.7 / API 10).
 #   ANDROID_SDK_ROOT  needs platforms/android-10 and build-tools 36.0.0
 #   SONY_STUBS        compile-only jar of the com.sony.scalar API (from OpenMemories-Framework stubs)
 set -e
@@ -9,14 +9,14 @@ SDK=${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}
 BT=$SDK/build-tools/36.0.0
 ANDROID_JAR=$SDK/platforms/android-10/android.jar
 STUBS=${SONY_STUBS:?set SONY_STUBS to the Sony stub jar}
-NAME=ALPHASIM
+NAME=alphasim
 KEYSTORE=debug.keystore
 
 rm -rf build && mkdir -p build/gen build/classes build/dex
 
 if [ ! -f "$KEYSTORE" ]; then
   keytool -genkeypair -alias debug -keyalg RSA -keysize 2048 -validity 10000 \
-    -keystore "$KEYSTORE" -storepass android -keypass android -dname "CN=ALPHASIM Debug"
+    -keystore "$KEYSTORE" -storepass android -keypass android -dname "CN=alphasim Debug"
 fi
 
 "$BT/aapt" package -f -m -J build/gen -M AndroidManifest.xml -S res -I "$ANDROID_JAR"
