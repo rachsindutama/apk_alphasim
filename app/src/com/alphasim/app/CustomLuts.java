@@ -34,7 +34,7 @@ public class CustomLuts {
     public CustomLuts(File cardRoot) {
         lutDir = new File(cardRoot, "LUTS");
         fallbackLutDir = new File("/mnt/sdcard/LUTS");
-        cacheDir = new File(new File(cardRoot, "FILMSIM"), "LUTCACHE");
+        cacheDir = new File(new File(cardRoot, "ALPHASIM"), "LUTCACHE");
     }
 
     private File resolveLutDir() {

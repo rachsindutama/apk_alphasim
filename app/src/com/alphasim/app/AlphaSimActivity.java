@@ -74,7 +74,7 @@ import java.util.Set;
  * C2 = Toggle Favourite, AF/MF-AEL (638)/DISP = Clean HUD, Delete = Bypass/Fav,
  * Fn = menu, Play = review photos, MOVIE = record video, MENU = exit.
  */
-public class FilmSimActivity extends Activity implements SurfaceHolder.Callback, CameraEx.ShutterListener {
+public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback, CameraEx.ShutterListener {
     private static final int[] IDENTITY = {1024, 0, 0, 0, 1024, 0, 0, 0, 1024};
     // Mode dial positions as reported through ScalarInput (same values as the ISV_KEY_MODE_* scan codes).
     private static final int DIAL_AUTO = 535, DIAL_SUPERIOR_AUTO = 536, DIAL_P = 537, DIAL_S = 538, DIAL_A = 539, DIAL_M = 540;
@@ -224,7 +224,7 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
     private boolean menuOpen;
     private int menuRow = ROW_FILM;
     private final Set<String> favourites = new LinkedHashSet<String>();
-    // After-shot develop effects; any of them makes a developed copy in FILMSIM/DEV
+    // After-shot develop effects; any of them makes a developed copy in ALPHASIM/DEV
     private boolean halation;
     private int grain;
     private boolean largeCopy;
@@ -461,7 +461,7 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
         qrText = (TextView) findViewById(R.id.qrText);
         initHudFonts();
         applyDisplayScaleIfNeeded();
-        developer = new Developer(new File(new File(Environment.getExternalStorageDirectory(), "FILMSIM"), "DEV"),
+        developer = new Developer(new File(new File(Environment.getExternalStorageDirectory(), "ALPHASIM"), "DEV"),
                 new Developer.Listener() {
                     public boolean cameraBusy() {
                         return takingPicture || recording || writingVideo;
@@ -2351,7 +2351,7 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
             case ROW_FRAME_IMPORT:
                 if (sdFrameFiles.isEmpty()) {
                     refreshSdFrameListAsync();
-                    showMessage("Taruh .png di SD /FRAMES/ atau /FILMSIM/FRAMES/");
+                    showMessage("Taruh .png di SD /FRAMES/ atau /ALPHASIM/FRAMES/");
                 } else {
                     sdFrameImportIdx = (sdFrameImportIdx + dir + sdFrameFiles.size()) % sdFrameFiles.size();
                 }
@@ -2515,7 +2515,7 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
     private void requestImportSdFrameConfirm() {
         if (sdFrameFiles.isEmpty()) {
             refreshSdFrameListAsync();
-            showMessage("Taruh file .png di SD /FRAMES/ atau /FILMSIM/FRAMES/");
+            showMessage("Taruh file .png di SD /FRAMES/ atau /ALPHASIM/FRAMES/");
             return;
         }
         int idx = Math.max(0, Math.min(sdFrameImportIdx, sdFrameFiles.size() - 1));
@@ -3300,7 +3300,7 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
     }
 
     private void developHint() {
-        if (developOn()) showMessage("After each shot a developed copy goes to FILMSIM/DEV");
+        if (developOn()) showMessage("After each shot a developed copy goes to ALPHASIM/DEV");
         refreshFilmBar();
     }
 
@@ -3459,7 +3459,7 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
         else if (menuRow == ROW_FRAME_PICK) hint = "\u25c0/\u25b6: Pilih bingkai internal   DEL(C4): Hapus";
         else if (menuRow == ROW_FRAME_IMPORT) hint = "\u25c0/\u25b6: Pilih SD /FRAMES/   Enter: Simpan ke kamera";
         else if (menuRow == ROW_FRAME_DELETE) hint = "Enter / DEL(C4): Hapus bingkai tersimpan";
-        else if (menuRow >= ROW_HALATION && menuRow <= ROW_SIZE) hint = "Added after the shot to a copy in FILMSIM/DEV";
+        else if (menuRow >= ROW_HALATION && menuRow <= ROW_SIZE) hint = "Added after the shot to a copy in ALPHASIM/DEV";
         else if (menuRow == ROW_SRV_TOGGLE) hint = "\u25c0/\u25b6 / Centre: On / Off File Server";
         else if (menuRow == ROW_SRV_MODE) hint = "\u25c0/\u25b6: Pilih Hotspot (AP) / Wi-Fi LAN";
         else if (menuRow == ROW_SRV_URL) hint = "Centre: QR Code Web URL";
@@ -3859,7 +3859,7 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
         });
     }
 
-    /** Appends "photo file, film, time" to FILMSIM/SHOTS.TXT on a background thread once written. */
+    /** Appends "photo file, film, time" to ALPHASIM/SHOTS.TXT on a background thread once written. */
     private void recordShot(final String label, final long shotTime) {
         if (takingPicture) {
             handler.postDelayed(new Runnable() {
@@ -3882,7 +3882,7 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
                 String name = newPhoto ? newest.getName() : "?";
                 knownPhoto = newest;
                 try {
-                    File dir = new File(Environment.getExternalStorageDirectory(), "FILMSIM");
+                    File dir = new File(Environment.getExternalStorageDirectory(), "ALPHASIM");
                     dir.mkdirs();
                     FileWriter w = new FileWriter(new File(dir, "SHOTS.TXT"), true);
                     try {
@@ -4284,7 +4284,7 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
             if (cachesReady) return;
             cachesReady = true;
             File card = Environment.getExternalStorageDirectory();
-            File devDir = new File(new File(card, "FILMSIM"), "DEV");
+            File devDir = new File(new File(card, "ALPHASIM"), "DEV");
             File[] devFiles = devDir.listFiles();
             synchronized (devCopyCache) {
                 devCopyCache.clear();
@@ -4455,10 +4455,10 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
         }
     }
 
-    /** Photo file name -> film it was shot with, from FILMSIM/SHOTS.TXT. */
+    /** Photo file name -> film it was shot with, from ALPHASIM/SHOTS.TXT. */
     private static Map<String, String> readShotLog() {
         Map<String, String> map = new HashMap<String, String>();
-        File f = new File(new File(Environment.getExternalStorageDirectory(), "FILMSIM"), "SHOTS.TXT");
+        File f = new File(new File(Environment.getExternalStorageDirectory(), "ALPHASIM"), "SHOTS.TXT");
         if (!existsFile(f)) return map;
         try {
             BufferedReader br = new BufferedReader(new FileReader(f));
@@ -5364,7 +5364,7 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
     private void restorePrefs() {
         restoringPrefs = true;
         try {
-            SharedPreferences prefs = getSharedPreferences("filmsim", MODE_PRIVATE);
+            SharedPreferences prefs = getSharedPreferences("alphasim", MODE_PRIVATE);
             hiddenFilms.clear();
             for (String key : prefs.getString("hidden_films", "").split("\n")) {
                 if (key.length() > 0) hiddenFilms.add(key);
@@ -5468,7 +5468,7 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
     private void savePrefs(boolean sync) {
         if (restoringPrefs) return;
         if (sync) handler.removeCallbacks(savePrefsRunnable);
-        SharedPreferences prefs = getSharedPreferences("filmsim", MODE_PRIVATE);
+        SharedPreferences prefs = getSharedPreferences("alphasim", MODE_PRIVATE);
         boolean keepPendingCustom = pendingFilmKey != null && film == null;
         String filmKey = keepPendingCustom ? prefs.getString("filmname", "")
                 : explicitNoFilm ? PREF_NO_FILM
@@ -5528,7 +5528,7 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
 
     private void openLog() {
         try {
-            File dir = new File(Environment.getExternalStorageDirectory(), "FILMSIM");
+            File dir = new File(Environment.getExternalStorageDirectory(), "ALPHASIM");
             dir.mkdirs();
             logWriter = new BufferedWriter(new FileWriter(new File(dir, "LOG.TXT"), true), 4096);
         } catch (IOException e) {
@@ -5546,7 +5546,7 @@ public class FilmSimActivity extends Activity implements SurfaceHolder.Callback,
         logWriter = null;
     }
 
-    /** Writes to FILMSIM/LOG.TXT, buffered and never while a photo is being saved. */
+    /** Writes to ALPHASIM/LOG.TXT, buffered and never while a photo is being saved. */
     private void log(String msg) {
         if (logWriter == null || takingPicture) return;
         try {

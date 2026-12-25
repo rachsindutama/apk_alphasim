@@ -16,7 +16,7 @@ import java.util.LinkedList;
 
 /**
  * Background queue that makes developed copies (halation, grain, light leaks, and film looks chosen in
- * playback) in FILMSIM/DEV, at a half (Large) or quarter (Small) of the photo's width and height.
+ * playback) in ALPHASIM/DEV, at a half (Large) or quarter (Small) of the photo's width and height.
  * A RAW file is developed from the JPEG preview stored inside it. The original photo is only ever read.
  * Each copy is written to a .TMP file and renamed when complete, so a cut-off run never leaves a broken JPEG.
  */

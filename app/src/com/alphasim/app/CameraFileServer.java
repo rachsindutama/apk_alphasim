@@ -54,7 +54,7 @@ public class CameraFileServer {
 
     private static final String[] MEDIA_ROOTS = {
             "DCIM",
-            "FILMSIM/DEV",
+            "ALPHASIM/DEV",
             "PRIVATE/M4ROOT/CLIP",
             "MP_ROOT",
             "PRIVATE/AVCHD/BDMV/STREAM"
@@ -143,7 +143,7 @@ public class CameraFileServer {
     }
 
     public CameraFileServer(File cardRoot, int preferredPort, PauseCheck pauseCheck) {
-        this(cardRoot, new File(new File(cardRoot, "FILMSIM"), "FRAMES"), preferredPort, pauseCheck);
+        this(cardRoot, new File(new File(cardRoot, "ALPHASIM"), "FRAMES"), preferredPort, pauseCheck);
     }
 
     public CameraFileServer(File cardRoot, File customFramesDir, int preferredPort, PauseCheck pauseCheck) {

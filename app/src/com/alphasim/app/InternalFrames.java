@@ -202,13 +202,13 @@ public class InternalFrames {
         List<File> dirs = new ArrayList<File>(4);
         if (cardRoot != null) {
             dirs.add(new File(cardRoot, "FRAMES"));
-            dirs.add(new File(new File(cardRoot, "FILMSIM"), "FRAMES"));
+            dirs.add(new File(new File(cardRoot, "ALPHASIM"), "FRAMES"));
         }
         List<File> found = scanDirs(dirs);
         if (found.isEmpty()) {
             List<File> fallback = new ArrayList<File>(2);
             fallback.add(new File("/mnt/sdcard/FRAMES"));
-            fallback.add(new File("/mnt/sdcard/FILMSIM/FRAMES"));
+            fallback.add(new File("/mnt/sdcard/ALPHASIM/FRAMES"));
             found = scanDirs(fallback);
         }
         return found;

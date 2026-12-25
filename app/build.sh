@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Film Sim for Sony PMCA cameras (Android 2.3.7 / API 10).
+# Builds ALPHASIM for Sony PMCA cameras (Android 2.3.7 / API 10).
 #   ANDROID_SDK_ROOT  needs platforms/android-10 and build-tools 36.0.0
 #   SONY_STUBS        compile-only jar of the com.sony.scalar API (from OpenMemories-Framework stubs)
 set -e
@@ -16,7 +16,7 @@ rm -rf build && mkdir -p build/gen build/classes build/dex
 
 if [ ! -f "$KEYSTORE" ]; then
   keytool -genkeypair -alias debug -keyalg RSA -keysize 2048 -validity 10000 \
-    -keystore "$KEYSTORE" -storepass android -keypass android -dname "CN=FilmSim Debug"
+    -keystore "$KEYSTORE" -storepass android -keypass android -dname "CN=ALPHASIM Debug"
 fi
 
 "$BT/aapt" package -f -m -J build/gen -M AndroidManifest.xml -S res -I "$ANDROID_JAR"
