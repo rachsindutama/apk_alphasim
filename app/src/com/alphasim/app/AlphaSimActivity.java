@@ -87,13 +87,14 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private SurfaceView surfaceView;
     private SurfaceHolder surfaceHolder;
     private boolean surfaceReady;
-    private TextView filmBar, exposureBar, picker, message, keyInfo;
+    private TextView filmBar, exposureBar, message, keyInfo;
     private TextView filmBrand, filmAcc, filmStrength, filmFav;
-    private TextView batteryBar, serverBadge, modeBadge, isoBadge, wbBadge, pickerHeader, pickerCounter, pickerFooter;
+    private TextView batteryBar, serverBadge, modeBadge, isoBadge, wbBadge;
     private TextView driveBadge, focusModeBadge, focusAreaBadge, meteringBadge;
     private FocusBoxView focusBox;
     private FramingGuideView framingGuide;
-    private View pickerPanel, pickerTitleBar, menuTabBar, topHudBar, bottomHudBar, filmPill, batteryWrap, batteryFill;
+    private MenuView menuView;
+    private View topHudBar, bottomHudBar, filmPill, batteryWrap, batteryFill;
     private View camModeRail, focusModePill, afLockDot;
     private View confirmOverlay;
     private TextView confirmTitle, confirmBody, confirmNoBtn, confirmYesBtn;
@@ -102,28 +103,13 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private ImageView qrImage;
     private Bitmap qrBitmap;
     private boolean qrOpen;
-    private final View[] menuTabWraps = new View[7];
-    private final TextView[] menuTabs = new TextView[7];
-    private final View[] menuTabLines = new View[7];
-    private final int[] lastTabWrapBg = new int[7];
-    private final int[] lastTabTextCol = new int[7];
-    private final int[] lastTabLineBg = new int[7];
-    private final int[] lastRowVis = new int[MENU_WINDOW];
-    private final int[] lastRowBg = new int[MENU_WINDOW];
-    private final int[] lastRowAccentBg = new int[MENU_WINDOW];
-    private final int[] lastRowLabelCol = new int[MENU_WINDOW];
-    private final int[] lastRowValCol = new int[MENU_WINDOW];
-    private final String[] lastRowLabel = new String[MENU_WINDOW];
-    private final String[] lastRowVal = new String[MENU_WINDOW];
-    private String lastFooterHint;
+    private final String[] menuRowLabelsBuf = new String[MENU_WINDOW];
+    private final String[] menuRowValsBuf = new String[MENU_WINDOW];
+    private final int[] menuRowColorsBuf = new int[MENU_WINDOW];
     private boolean customLutsLoaded;
     private long lastSdLutScanMs;
     private long lastSdFrameScanMs;
     private static final long SD_SCAN_THROTTLE_MS = 5000L;
-    private final View[] pickerRows = new View[MENU_WINDOW];
-    private final View[] pickerAccents = new View[MENU_WINDOW];
-    private final TextView[] pickerLabels = new TextView[MENU_WINDOW];
-    private final TextView[] pickerValues = new TextView[MENU_WINDOW];
     private Typeface tfSemiBold, tfBold, tfExtraBold;
     private float uiScale = 1.0f;
     private String displaySpec = "640x480";
@@ -410,9 +396,6 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         modeBadge = (TextView) findViewById(R.id.modeBadge);
         isoBadge = (TextView) findViewById(R.id.isoBadge);
         wbBadge = (TextView) findViewById(R.id.wbBadge);
-        pickerHeader = (TextView) findViewById(R.id.pickerHeader);
-        pickerCounter = (TextView) findViewById(R.id.pickerCounter);
-        pickerFooter = (TextView) findViewById(R.id.pickerFooter);
         framingGuide = (FramingGuideView) findViewById(R.id.framingGuide);
         focusBox = (FocusBoxView) findViewById(R.id.focusBox);
         camModeRail = findViewById(R.id.camModeRail);
@@ -424,44 +407,13 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         afLockDot = findViewById(R.id.afLockDot);
         topHudBar = findViewById(R.id.topHudBar);
         bottomHudBar = findViewById(R.id.bottomHudBar);
-        pickerPanel = findViewById(R.id.pickerPanel);
-        pickerTitleBar = findViewById(R.id.pickerTitleBar);
-        menuTabBar = findViewById(R.id.menuTabBar);
-        int[] tabWrapIds = {R.id.menuTabWrap0, R.id.menuTabWrap1, R.id.menuTabWrap2, R.id.menuTabWrap3, R.id.menuTabWrap4, R.id.menuTabWrap5, R.id.menuTabWrap6};
-        int[] tabIds = {R.id.menuTab0, R.id.menuTab1, R.id.menuTab2, R.id.menuTab3, R.id.menuTab4, R.id.menuTab5, R.id.menuTab6};
-        int[] tabLineIds = {R.id.menuTabLine0, R.id.menuTabLine1, R.id.menuTabLine2, R.id.menuTabLine3, R.id.menuTabLine4, R.id.menuTabLine5, R.id.menuTabLine6};
-        for (int i = 0; i < menuTabs.length; i++) {
-            menuTabWraps[i] = findViewById(tabWrapIds[i]);
-            menuTabs[i] = (TextView) findViewById(tabIds[i]);
-            menuTabLines[i] = findViewById(tabLineIds[i]);
-            if (menuTabs[i] != null && i < TAB_NAMES.length) menuTabs[i].setText(TAB_NAMES[i]);
-            lastTabWrapBg[i] = Integer.MIN_VALUE;
-            lastTabTextCol[i] = Integer.MIN_VALUE;
-            lastTabLineBg[i] = Integer.MIN_VALUE;
-        }
-        for (int i = 0; i < MENU_WINDOW; i++) {
-            lastRowVis[i] = Integer.MIN_VALUE;
-            lastRowBg[i] = Integer.MIN_VALUE;
-            lastRowAccentBg[i] = Integer.MIN_VALUE;
-            lastRowLabelCol[i] = Integer.MIN_VALUE;
-            lastRowValCol[i] = Integer.MIN_VALUE;
-        }
+        menuView = (MenuView) findViewById(R.id.menuView);
+        if (menuView != null) menuView.setTabNames(TAB_NAMES);
         serverBadge = (TextView) findViewById(R.id.serverBadge);
         internalLuts = new InternalLuts(this);
         internalFrames = new InternalFrames(this);
         savedFrameFiles.clear();
         savedFrameFiles.addAll(internalFrames.listSaved());
-        picker = (TextView) findViewById(R.id.picker);
-        int[] rowIds = {R.id.pickerRow0, R.id.pickerRow1, R.id.pickerRow2, R.id.pickerRow3, R.id.pickerRow4};
-        int[] accentIds = {R.id.pickerAccent0, R.id.pickerAccent1, R.id.pickerAccent2, R.id.pickerAccent3, R.id.pickerAccent4};
-        int[] labelIds = {R.id.pickerLabel0, R.id.pickerLabel1, R.id.pickerLabel2, R.id.pickerLabel3, R.id.pickerLabel4};
-        int[] valueIds = {R.id.pickerValue0, R.id.pickerValue1, R.id.pickerValue2, R.id.pickerValue3, R.id.pickerValue4};
-        for (int i = 0; i < MENU_WINDOW; i++) {
-            pickerRows[i] = findViewById(rowIds[i]);
-            pickerAccents[i] = findViewById(accentIds[i]);
-            pickerLabels[i] = (TextView) findViewById(labelIds[i]);
-            pickerValues[i] = (TextView) findViewById(valueIds[i]);
-        }
         message = (TextView) findViewById(R.id.message);
         keyInfo = (TextView) findViewById(R.id.keyInfo);
         root = (RelativeLayout) findViewById(R.id.root);
@@ -1867,7 +1819,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     }
 
     private void refreshCameraModes() {
-        boolean showRail = !playback && !cleanHud;
+        boolean showRail = !playback && !cleanHud && !menuOpen;
         int vis = showRail ? View.VISIBLE : View.GONE;
         if (camModeRail != null && camModeRail.getVisibility() != vis) camModeRail.setVisibility(vis);
         if (focusBox != null) {
@@ -3613,13 +3565,23 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
 
     private void refreshMenu() {
         int panelVis = menuOpen ? View.VISIBLE : View.GONE;
-        if (!menuOpen && pickerPanel.getVisibility() != View.GONE) repaintSoon();
-        if (pickerPanel.getVisibility() != panelVis) pickerPanel.setVisibility(panelVis);
+        boolean wasOpen = (menuView != null && menuView.getVisibility() == View.VISIBLE);
+        if (menuView != null && menuView.getVisibility() != panelVis) {
+            menuView.setVisibility(panelVis);
+        }
+        if (camModeRail != null) {
+            int railVis = (!playback && !cleanHud && !menuOpen) ? View.VISIBLE : View.GONE;
+            if (camModeRail.getVisibility() != railVis) camModeRail.setVisibility(railVis);
+        }
         if (focusBox != null) {
             int fbVis = (menuOpen || playback || cleanHud) ? View.GONE : View.VISIBLE;
             if (focusBox.getVisibility() != fbVis) focusBox.setVisibility(fbVis);
         }
-        if (!menuOpen) return;
+        if (!menuOpen) {
+            if (wasOpen) repaintSoon();
+            return;
+        }
+        if (menuView == null) return;
 
         String brand = null;
         int brandsCount = 0;
@@ -3639,86 +3601,19 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             }
         }
 
-        if (pickerTitleBar != null && pickerTitleBar.getVisibility() != View.GONE) {
-            pickerTitleBar.setVisibility(View.GONE);
-        }
-        if (menuTabBar != null) {
-            if (menuTabBar.getVisibility() != View.VISIBLE) menuTabBar.setVisibility(View.VISIBLE);
-            for (int t = 0; t < TAB_NAMES.length; t++) {
-                boolean activeTab = (t == menuTab);
-                boolean tabFocus = activeTab && (menuTabRow < 0);
-                int wrapBg = tabFocus ? 0x44F2C46B : activeTab ? 0x1FF2C46B : 0x00000000;
-                int textCol = activeTab ? 0xFFFFCF6E : 0xB8FFFFFF;
-                int lineBg = activeTab ? 0xFFFFCF6E : 0x00000000;
-                if (menuTabWraps[t] != null && lastTabWrapBg[t] != wrapBg) {
-                    lastTabWrapBg[t] = wrapBg;
-                    menuTabWraps[t].setBackgroundColor(wrapBg);
-                }
-                if (menuTabs[t] != null && lastTabTextCol[t] != textCol) {
-                    lastTabTextCol[t] = textCol;
-                    menuTabs[t].setTextColor(textCol);
-                }
-                if (menuTabLines[t] != null && lastTabLineBg[t] != lineBg) {
-                    lastTabLineBg[t] = lineBg;
-                    menuTabLines[t].setBackgroundColor(lineBg);
-                }
-            }
-        }
         int[] tabRows = TAB_ROWS[menuTab];
-        for (int rowIdx = 0; rowIdx < MENU_WINDOW; rowIdx++) {
-            if (pickerRows[rowIdx] == null) continue;
-            if (rowIdx >= tabRows.length) {
-                if (lastRowVis[rowIdx] != View.GONE) {
-                    lastRowVis[rowIdx] = View.GONE;
-                    pickerRows[rowIdx].setVisibility(View.GONE);
-                }
-                continue;
-            }
+        for (int rowIdx = 0; rowIdx < tabRows.length && rowIdx < MENU_WINDOW; rowIdx++) {
             int i = tabRows[rowIdx];
             boolean sel = (rowIdx == menuTabRow);
-            int rowBg = sel ? 0x29F2C46B : 0x00000000;
-            int accBg = sel ? 0xFFFFCF6E : 0x00000000;
-            int lblCol = sel ? 0xFFFFFFFF : 0xD1E6EBF2;
-            String lbl = MENU_ROWS[i];
             String rawVal = computeMenuRowValue(i, brand, brandsCount, highlightedFilm, filmList);
             boolean showArrows = sel && !isNoArrowRow(i);
-            String valText = showArrows ? "\u2039  " + rawVal + "  \u203a" : rawVal;
-            int valColor = sel ? 0xFFFFCF6E
+            menuRowLabelsBuf[rowIdx] = MENU_ROWS[i];
+            menuRowValsBuf[rowIdx] = showArrows ? "\u2039  " + rawVal + "  \u203a" : rawVal;
+            menuRowColorsBuf[rowIdx] = sel ? 0xFFFFCF6E
                     : (i == ROW_SRV_TOGGLE && serverMode != CameraWifiHelper.MODE_OFF) ? 0xFF6EE7B7
                     : 0xFFFFFFFF;
-            if (lastRowVis[rowIdx] != View.VISIBLE) {
-                lastRowVis[rowIdx] = View.VISIBLE;
-                pickerRows[rowIdx].setVisibility(View.VISIBLE);
-            }
-            if (lastRowBg[rowIdx] != rowBg) {
-                lastRowBg[rowIdx] = rowBg;
-                pickerRows[rowIdx].setBackgroundColor(rowBg);
-            }
-            if (pickerAccents[rowIdx] != null && lastRowAccentBg[rowIdx] != accBg) {
-                lastRowAccentBg[rowIdx] = accBg;
-                pickerAccents[rowIdx].setBackgroundColor(accBg);
-            }
-            if (pickerLabels[rowIdx] != null) {
-                if (!lbl.equals(lastRowLabel[rowIdx])) {
-                    lastRowLabel[rowIdx] = lbl;
-                    pickerLabels[rowIdx].setText(lbl);
-                }
-                if (lastRowLabelCol[rowIdx] != lblCol) {
-                    lastRowLabelCol[rowIdx] = lblCol;
-                    pickerLabels[rowIdx].setTextColor(lblCol);
-                }
-            }
-            if (pickerValues[rowIdx] != null) {
-                if (!valText.equals(lastRowVal[rowIdx])) {
-                    lastRowVal[rowIdx] = valText;
-                    pickerValues[rowIdx].setText(valText);
-                }
-                if (lastRowValCol[rowIdx] != valColor) {
-                    lastRowValCol[rowIdx] = valColor;
-                    pickerValues[rowIdx].setTextColor(valColor);
-                }
-            }
         }
+
         String hint;
         if (menuTabRow < 0) hint = "\u25c0/\u25b6 or Dials: switch tab   \u25bc/Centre: settings   Fn: close";
         else if (menuRow == ROW_BRAND) hint = "\u25c0/\u25b6: Brand   DEL(C4): Hapus brand";
@@ -3742,10 +3637,9 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         else if (menuRow == ROW_SRV_URL) hint = "Centre: QR Code Web URL";
         else if (menuRow == ROW_SRV_SSID || menuRow == ROW_SRV_PASS) hint = "Info Wi-Fi File Server";
         else hint = "Dials: tab   \u25b2/\u25bc: row   \u25c0/\u25b6/Wheel: change   Fn: close";
-        if (pickerFooter != null && !hint.equals(lastFooterHint)) {
-            lastFooterHint = hint;
-            pickerFooter.setText(hint);
-        }
+
+        menuView.updateState(menuTab, menuTabRow < 0, tabRows.length, menuTabRow,
+                menuRowLabelsBuf, menuRowValsBuf, menuRowColorsBuf, hint);
     }
 
     private static boolean isNoArrowRow(int row) {
@@ -4304,7 +4198,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             }
             playbackWorker = null;
         }
-        pickerPanel.setVisibility(View.GONE);
+        if (menuView != null) menuView.setVisibility(View.GONE);
         try {
             if (playView != null) playView.setOptimizedImage(null);
         } catch (Throwable t) {
@@ -5174,7 +5068,6 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         setFont(modeBadge, tfExtraBold);
         setFont(exposureBar, tfExtraBold);
         setFont(isoBadge, tfExtraBold);
-        setFont(pickerHeader, tfExtraBold);
 
         setFont(filmBar, tfBold);
         setFont(filmStrength, tfBold);
@@ -5186,10 +5079,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         setFont(focusAreaBadge, tfBold);
         setFont(meteringBadge, tfBold);
         setFont(message, tfBold);
-        setFont(pickerCounter, tfBold);
         setFont(playInfo, tfBold);
         setFont(keyInfo, tfBold);
-        setFont(pickerFooter, tfSemiBold);
         setFont(confirmTitle, tfExtraBold);
         setFont(confirmBody, tfBold);
         setFont(confirmNoBtn, tfExtraBold);
@@ -5197,13 +5088,6 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         setFont(qrTitle, tfExtraBold);
         setFont(qrText, tfBold);
 
-        for (int i = 0; i < menuTabs.length; i++) {
-            setFont(menuTabs[i], tfExtraBold);
-        }
-        for (int i = 0; i < MENU_WINDOW; i++) {
-            setFont(pickerLabels[i], tfBold);
-            setFont(pickerValues[i], tfExtraBold);
-        }
         // Inter lacks ★/☆/◆/♥ glyphs, so keep symbol views on system bold font.
         setFont(filmAcc, Typeface.DEFAULT_BOLD);
         setFont(filmFav, Typeface.DEFAULT_BOLD);
@@ -5223,7 +5107,20 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         scaleViewTree(topHudBar, s);
         scaleViewTree(camModeRail, s);
         scaleViewTree(bottomHudBar, s);
-        scaleViewTree(pickerPanel, s);
+        if (menuView != null) {
+            menuView.setScale(s);
+            ViewGroup.LayoutParams mlp = menuView.getLayoutParams();
+            if (mlp != null) {
+                mlp.height = menuView.desiredHeightPx();
+                if (mlp instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams mm = (ViewGroup.MarginLayoutParams) mlp;
+                    mm.leftMargin = Math.round(mm.leftMargin * s);
+                    mm.rightMargin = Math.round(mm.rightMargin * s);
+                    mm.bottomMargin = Math.round(mm.bottomMargin * s);
+                }
+                menuView.setLayoutParams(mlp);
+            }
+        }
         scaleViewTree(message, s);
         scaleViewTree(playInfo, s);
         scaleViewTree(keyInfo, s);

@@ -4,6 +4,13 @@ Semua perubahan penting pada proyek **alphasim** (`com.alphasim.app`) dicatat di
 
 ---
 
+## [1.16.6] — `versionCode 89` (2026-12-26)
+- **Rombak Menu `Fn` ke Single-View Canvas (`MenuView.java`):**
+  - Mengganti seluruh `45+` nested View XML (`LinearLayout`, `layout_weight`, `GradientDrawable` rounded-corner) di `main.xml` (`1034 → 555` baris) dengan **1 custom View** yang menggambar langsung lewat `drawRect()` dan `drawText()`.
+  - Warna panel solid/opaque ala menu native Sony (tanpa *alpha blending* software Skia), memakai font bawaan sistem (`Typeface.DEFAULT_BOLD`, bebas rasterisasi FreeType custom TTF & mendukung penuh simbol `★`, `◆`, `♥`, `‹`, `›`, `◀`, `▶`), **0 `requestLayout()`**, dan **0 alokasi** saat menggambar ulang.
+  - Menyembunyikan `camModeRail` (4 pill rounded di sisi kiri) selama menu terbuka agar `FullRedrawLayout` tidak ikut menggambar ulang pill tersebut di setiap navigasi.
+  - `updateState()` hanya memanggil `invalidate()` saat isi atau seleksi benar-benar berubah.
+
 ## [1.16.5] — `versionCode 88` (2026-12-25)
 - **Perbaikan Logika Menu `FILM` & `MY LUTS` (`AlphaSimActivity.java`):**
   - Sinkronisasi kursor `FILM` ↔ `MY LUTS` saat pindah tab, pilih `Saved LUT`, `toggleFavourite()`, dan setelah import/hapus.

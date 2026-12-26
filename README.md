@@ -14,7 +14,7 @@
 | Info | Detail |
 | :--- | :--- |
 | **Package** | `com.alphasim.app` |
-| **Versi** | `1.16.5` (`versionCode 88`) |
+| **Versi** | `1.16.6` (`versionCode 89`) |
 | **Target Kamera** | Sony A7II (diuji di firmware Android 2.3.7 / API 10) |
 | **APK Siap Pasang** | [`app/alphasim.apk`](app/alphasim.apk) |
 | **Dokumentasi** | [Tutorial Lengkap](docs/TUTORIAL.md) · [Riwayat Update (Changelog)](CHANGELOG.md) |
@@ -78,7 +78,11 @@ SDCARD/
 
 ---
 
-## Update Terbaru (`v1.16.5`)
+## Update Terbaru (`v1.16.6`)
+
+- **Menu `Fn` Canvas Murni (`MenuView.java`):** rombak `45+` View XML bersarang menjadi 1 View `Canvas` solid/opaque ala menu native Sony (font sistem, 0 `requestLayout()`, 0 `layout_weight`, sembunyikan `camModeRail` saat menu terbuka) — jauh lebih ringan & responsif di Sony A7II.
+
+**Sebelumnya (`v1.16.5`):**
 
 - **Fix Menu `FILM` & `MY LUTS`:** sinkronisasi kursor antar tab, *commit* pilihan tertunda, hitung favorit aktif akurat, `Delete LUT` / `Delete All LUTs` khusus custom LUT, dan SD tetap *read-only* saat import massal.
 - **Preview LUT Lebih Cepat:** `decomposeFast` (`12³ / 10 iterasi` + abort otomatis), worker serial tunggal, `lookCache` 48 entri, dan dialog `Tidak | Ya` bebas *overdraw* layar penuh.
