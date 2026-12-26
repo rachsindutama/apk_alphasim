@@ -4,6 +4,11 @@ Semua perubahan penting pada proyek **alphasim** (`com.alphasim.app`) dicatat di
 
 ---
 
+## [1.16.7] — `versionCode 90` (2026-12-26)
+- **Preview `Add from SD` Instan (`AlphaSimActivity.java`):**
+  - Cek `sdPreviewCache` langsung di `scheduleSdPreview()` (**0 ms**, tanpa menunggu debounce) saat LUT/XMP sudah pernah dibuka.
+  - Percepat debounce file baru dari `240 ms` → `100 ms` dan naikkan batas `sdPreviewCache` dari `24` → `48` entri.
+
 ## [1.16.6] — `versionCode 89` (2026-12-26)
 - **Rombak Menu `Fn` ke Single-View Canvas (`MenuView.java`):**
   - Mengganti seluruh `45+` nested View XML (`LinearLayout`, `layout_weight`, `GradientDrawable` rounded-corner) di `main.xml` (`1034 → 555` baris) dengan **1 custom View** yang menggambar langsung lewat `drawRect()` dan `drawText()`.

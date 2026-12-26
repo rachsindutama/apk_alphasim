@@ -2812,7 +2812,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                             runOnUiThread(new Runnable() {
                                 public void run() {
                                     if (pausing || gen != sdPreviewGen.get() || !menuOpen || menuRow != ROW_LUT_IMPORT) return;
-                                    if (sdPreviewCache.size() >= 24) sdPreviewCache.clear();
+                                    if (sdPreviewCache.size() >= 48) sdPreviewCache.clear();
                                     sdPreviewCache.put(nextKey, lk);
                                     sdPreviewLook = lk;
                                     sdPreviewName = nextName;
@@ -2844,7 +2844,21 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             clearSdPreview();
             return;
         }
-        handler.postDelayed(sdPreviewRunnable, 240L);
+        File f = sdLutFiles.get(sdImportIdx);
+        String cacheKey = f.getAbsolutePath() + "|" + f.length();
+        FilmLibrary.Look cached = sdPreviewCache.get(cacheKey);
+        if (cached != null) {
+            sdPreviewGen.incrementAndGet();
+            synchronized (sdPreviewLock) {
+                sdPreviewPendingFile = null;
+            }
+            sdPreviewLook = cached;
+            sdPreviewName = CustomLuts.expectedLabel(f);
+            applyLook();
+            refreshFilmBar();
+            return;
+        }
+        handler.postDelayed(sdPreviewRunnable, 100L);
     }
 
     private void clearSdPreview() {
