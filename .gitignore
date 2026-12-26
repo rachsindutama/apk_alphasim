@@ -1,7 +1,7 @@
 # build output
 build/
 *.apk
-!app/alphasim.apk
+!app/AlphaSim.apk
 # signing keys stay local
 *.keystore
 # preview sheets rendered from personal photos

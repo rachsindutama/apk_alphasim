@@ -1,4 +1,4 @@
 build/
 *.apk
-!alphasim.apk
+!AlphaSim.apk
 debug.keystore

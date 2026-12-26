@@ -1,7 +1,7 @@
-# alphasim
+# AlphaSim
 
 <p align="center">
-  <img src="app/logo_alphasim.svg" width="96" alt="alphasim Logo" />
+  <img src="app/logo_alphasim.svg" width="96" alt="AlphaSim Logo" />
 </p>
 
 <p align="center">
@@ -14,9 +14,9 @@
 | Info | Detail |
 | :--- | :--- |
 | **Package** | `com.alphasim.app` |
-| **Versi** | `1.16.7` (`versionCode 90`) |
+| **Versi** | `1.16.8` (`versionCode 91`) |
 | **Target Kamera** | Sony A7II (diuji di firmware Android 2.3.7 / API 10) |
-| **APK Siap Pasang** | [`app/alphasim.apk`](app/alphasim.apk) |
+| **APK Siap Pasang** | [`app/AlphaSim.apk`](app/AlphaSim.apk) |
 | **Dokumentasi** | [Tutorial Lengkap](docs/TUTORIAL.md) · [Riwayat Update (Changelog)](CHANGELOG.md) |
 
 ---
@@ -31,7 +31,7 @@
 - **Auto Cutout Masking** — galeri web dan unduhan Canvas otomatis mendeteksi lubang tengah pada bingkai PNG custom (termasuk bingkai bunga/Vecteezy yang bagian luarnya transparan), sehingga foto pas di dalam bingkai tanpa melar (`object-fit: contain`) dan **0 pixel bocor keluar bingkai**.
 - **Lock-on AF & Shutter Responsif** — kontrol eksposur langsung via roda kamera, *Flexible Spot* yang bisa digeser pakai D-Pad, mode *Lock-on AF*, dan optimasi fokus agar langsung jepret tanpa *focus breathing* berlebih.
 - **Public Read-Only Wi-Fi File Server (`SERVER`)** — melayani foto (`JPG`), `RAW` (`ARW`), dan video (`MP4`) lewat **Hotspot (AP)** maupun **Wi-Fi LAN**:
-  - Galeri tamu minimalis **matte black (`#0a0a0a`)** berjudul **`alphasim`**.
+  - Galeri tamu minimalis **matte black (`#0a0a0a`)** berjudul **`AlphaSim`**.
   - **QR Code Web URL** (ISO/IEC 18004 pure-Java) langsung di layar kamera.
   - Performa ringan: pool 3 worker, ekstraksi thumbnail EXIF *zero-decode* + cache LRU 64 entri + `ETag`/`304`, dan mekanisme prioritas kamera (*pause* saat memotret/merekam).
   - Aman *read-only*: file `.cube`/`.xmp`/sistem & bingkai non-aktif diblokir (`403 Forbidden`), method tulis ditolak (`405 Method Not Allowed`).
@@ -78,7 +78,11 @@ SDCARD/
 
 ---
 
-## Update Terbaru (`v1.16.7`)
+## Update Terbaru (`v1.16.8`)
+
+- Mengubah nama tampilan aplikasi, judul web gallery, dan file APK menjadi **`AlphaSim`** (`app/AlphaSim.apk`). Package `com.alphasim.app`, preferences `alphasim`, dan folder SD `ALPHASIM/` tetap sama agar upgrade mulus.
+
+**Sebelumnya (`v1.16.7`):**
 
 - **Preview `Add from SD` Instan:** cache hit `0 ms`, debounce `100 ms`, dan `sdPreviewCache` diperbesar ke `48` entri.
 
@@ -99,7 +103,7 @@ SDCARD/
 - Rebrand menyeluruh ke **`alphasim`** (`com.alphasim.app`, `AlphaSimActivity`, `AlphaSimTheme`, prefs `alphasim`, folder SD `ALPHASIM/`).
 - Logo vektor SVG baru ([`app/logo_alphasim.svg`](app/logo_alphasim.svg)) dengan ikon anti-aliased multi-density (`96` / `144` / `192 px`).
 - Tab khusus **`FRAMES`** dengan memori internal kamera + **Auto Cutout Masking** untuk bingkai PNG custom.
-- File APK siap pasang disertakan langsung di [`app/alphasim.apk`](app/alphasim.apk).
+- File APK siap pasang disertakan langsung di [`app/AlphaSim.apk`](app/AlphaSim.apk).
 
 Lihat riwayat lengkap di [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -115,7 +119,7 @@ export SONY_STUBS=/path/to/sony-stubs.jar
 ./app/build.sh
 ```
 
-Output: `app/alphasim.apk` (tanda tangan v1 JAR untuk Android 2.3.7 / API 10).
+Output: `app/AlphaSim.apk` (tanda tangan v1 JAR untuk Android 2.3.7 / API 10).
 
 ## Lisensi
 

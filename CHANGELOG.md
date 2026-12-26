@@ -4,6 +4,9 @@ Semua perubahan penting pada proyek **alphasim** (`com.alphasim.app`) dicatat di
 
 ---
 
+## [1.16.8] — `versionCode 91` (2026-12-26)
+- Mengubah nama tampilan aplikasi, judul web gallery, dan file APK menjadi **`AlphaSim`** (`app/AlphaSim.apk`). Package `com.alphasim.app`, preferences `alphasim`, dan folder SD `ALPHASIM/` tetap sama agar data kamera tetap aman saat upgrade.
+
 ## [1.16.7] — `versionCode 90` (2026-12-26)
 - **Preview `Add from SD` Instan (`AlphaSimActivity.java`):**
   - Cek `sdPreviewCache` langsung di `scheduleSdPreview()` (**0 ms**, tanpa menunggu debounce) saat LUT/XMP sudah pernah dibuka.

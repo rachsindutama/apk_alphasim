@@ -1,4 +1,4 @@
-# Tutorial Penggunaan alphasim (Sony A7II)
+# Tutorial Penggunaan AlphaSim (Sony A7II)
 
 Panduan lengkap instalasi, kontrol tombol, pemakaian 7 tab menu `Fn`, custom LUT `.cube`/`.xmp`, custom bingkai PNG, dan Public Wi-Fi File Server.
 
@@ -6,9 +6,9 @@ Panduan lengkap instalasi, kontrol tombol, pemakaian 7 tab menu `Fn`, custom LUT
 
 ## 1. Instalasi ke Sony A7II
 
-1. Unduh file [`app/alphasim.apk`](../app/alphasim.apk).
-2. Pasang ke kamera Sony A7II menggunakan **PMCA-RE** (`pmca-console install -f alphasim.apk`) atau **PMCA-GUI** lewat koneksi USB mode MTP/Mass Storage.
-3. Buka aplikasi **alphasim** dari menu *Application List* kamera.
+1. Unduh file [`app/AlphaSim.apk`](../app/AlphaSim.apk).
+2. Pasang ke kamera Sony A7II menggunakan **PMCA-RE** (`pmca-console install -f AlphaSim.apk`) atau **PMCA-GUI** lewat koneksi USB mode MTP/Mass Storage.
+3. Buka aplikasi **AlphaSim** dari menu *Application List* kamera.
 
 > **Catatan migrasi dari versi lama:** Karena package berubah dari `com.filmsim.app` menjadi **`com.alphasim.app`** dan folder SD berubah menjadi `ALPHASIM/`, alphasim akan terpasang sebagai aplikasi baru terpisah. Setelah memastikan `alphasim` berjalan baik, versi lama bisa dihapus dari kamera. File preset di `/LUTS/` dan bingkai di `/FRAMES/` tetap terbaca langsung.
 
@@ -50,7 +50,7 @@ Tekan tombol **`Fn`** untuk membuka menu. Gunakan **Roda Atas 1 / 2** atau **`�
 
 ## 4. Tutorial Custom Bingkai PNG (`FRAMES`)
 
-alphasim **tidak memakai bingkai bawaan** — semua bingkai berasal dari file PNG custom kamu sendiri, dan **hanya bisa dipilih/diganti dari menu kamera** (tamu di webserver tidak bisa mengubah bingkai).
+AlphaSim **tidak memakai bingkai bawaan** — semua bingkai berasal dari file PNG custom kamu sendiri, dan **hanya bisa dipilih/diganti dari menu kamera** (tamu di webserver tidak bisa mengubah bingkai).
 
 ### Syarat Wajib File PNG
 - **Format:** PNG asli (`PNG-24` / `PNG-32` RGBA) dengan **alpha channel transparan**. Jangan hanya me-rename `.jpg` menjadi `.png` karena kamera memvalidasi header PNG (`89 50 4E 47`).
@@ -85,7 +85,7 @@ alphasim **tidak memakai bingkai bawaan** — semua bingkai berasal dari file PN
 4. Sorot baris **`File Server`** → tekan **`◄ / ►`** atau **`Centre`** → pilih **`Ya`** untuk menyalakan server.
 5. Setelah status aktif, informasi **Wi-Fi SSID**, **Password**, dan **Web URL** tampil di tab `SERVER`.
 6. Sorot **`Web URL`** → tekan **`Centre` (`ENTER`)** untuk menampilkan **QR Code** yang bisa langsung di-scan oleh HP tamu.
-7. Tamu membuka URL di browser (galeri **matte black `alphasim`**):
+7. Tamu membuka URL di browser (galeri **matte black `AlphaSim`**):
    - Tab filter: `Semua` · `Foto` · `RAW` · `Video`.
    - Klik foto untuk *lightbox* layar penuh (`‹` / `›`, `Unduh`, `Tutup`).
    - Saat tamu menekan **`Unduh`** pada foto saat bingkai aktif, browser otomatis menggabungkan foto *full-res* + bingkai PNG custom menjadi file `framed_<nama>.jpg`.

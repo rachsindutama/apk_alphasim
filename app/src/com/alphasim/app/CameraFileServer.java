@@ -914,7 +914,7 @@ public class CameraFileServer {
     private static final String INDEX_HTML =
             "<!doctype html><html lang='id'><head><meta charset='utf-8'>"
                     + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-                    + "<title>alphasim</title>"
+                    + "<title>AlphaSim</title>"
                     + "<style>"
                     + "*{box-sizing:border-box}"
                     + "body{margin:0;background:#0a0a0a;color:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}"
@@ -962,7 +962,7 @@ public class CameraFileServer {
                     + ".cls{background:transparent;border:1px solid #333;color:#f5f5f5;border-radius:6px;padding:8px 14px;font-size:13px;font-weight:500;text-decoration:none;cursor:pointer}"
                     + "@media(max-width:600px){header{padding:16px 14px 10px}nav{padding-left:14px;padding-right:14px}.grid{padding:10px 14px 20px;grid-template-columns:repeat(auto-fill,minmax(115px,1fr));gap:5px}.lb-stage{padding:14px 10px}.navbtn{display:none}}"
                     + "</style></head><body>"
-                    + "<header><div class='brand'><span class='t'>alphasim</span><span class='c' id='cnt'></span></div>"
+                    + "<header><div class='brand'><span class='t'>AlphaSim</span><span class='c' id='cnt'></span></div>"
                     + "<button class='rbtn' onclick='load(1)'>Muat ulang</button></header>"
                     + "<nav>"
                     + "<button class='on' onclick=\"setF('all',this)\">Semua</button>"
