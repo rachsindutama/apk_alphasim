@@ -13,6 +13,8 @@ import java.io.IOException;
 public class Cube {
     public int size;
     public float[] data; // size³ * 3, index(r, g, b) = ((b * size + g) * size + r) * 3
+    public float domainMinR = 0f, domainMinG = 0f, domainMinB = 0f;
+    public float domainMaxR = 1f, domainMaxG = 1f, domainMaxB = 1f;
 
     public static Cube load(File f) throws IOException {
         Cube c = new Cube();
@@ -57,7 +59,9 @@ public class Cube {
                 }
                 String upper = line.toUpperCase();
                 if (upper.startsWith("LUT_3D_SIZE") || upper.startsWith("LUT_SIZE")) {
-                    origSize = Integer.parseInt(upper.substring(upper.indexOf(' ') + 1).trim());
+                    String[] parts = upper.split("\\s+");
+                    if (parts.length < 2) throw new IOException("bad cube size line: " + line);
+                    origSize = Integer.parseInt(parts[1]);
                     if (origSize < 2 || origSize > 65) throw new IOException("LUT size " + origSize + " is too big, use up to 65 point LUT");
                     subsample = origSize > 33;
                     oddEnd = (origSize & 1) == 1;
@@ -65,6 +69,20 @@ public class Cube {
                     totalOrig = origSize * origSize * origSize;
                     c.size = outSize;
                     buf = new float[outSize * outSize * outSize * 3];
+                } else if (upper.startsWith("DOMAIN_MIN")) {
+                    String[] parts = line.split("\\s+");
+                    if (parts.length >= 4) {
+                        c.domainMinR = Float.parseFloat(parts[1]);
+                        c.domainMinG = Float.parseFloat(parts[2]);
+                        c.domainMinB = Float.parseFloat(parts[3]);
+                    }
+                } else if (upper.startsWith("DOMAIN_MAX")) {
+                    String[] parts = line.split("\\s+");
+                    if (parts.length >= 4) {
+                        c.domainMaxR = Float.parseFloat(parts[1]);
+                        c.domainMaxG = Float.parseFloat(parts[2]);
+                        c.domainMaxB = Float.parseFloat(parts[3]);
+                    }
                 } else if (upper.startsWith("LUT_1D_SIZE")) {
                     throw new IOException("1D LUTs aren't supported");
                 }
@@ -152,8 +170,19 @@ public class Cube {
     public void sample(float[] X, float[] out) {
         int s = size;
         float max = s - 1;
+        float spanR = domainMaxR - domainMinR;
+        float spanG = domainMaxG - domainMinG;
+        float spanB = domainMaxB - domainMinB;
+        if (Math.abs(spanR) < 1e-6f) spanR = 1f;
+        if (Math.abs(spanG) < 1e-6f) spanG = 1f;
+        if (Math.abs(spanB) < 1e-6f) spanB = 1f;
+        boolean defaultDomain = (domainMinR == 0f && domainMinG == 0f && domainMinB == 0f
+                && domainMaxR == 1f && domainMaxG == 1f && domainMaxB == 1f);
         for (int i = 0; i < X.length; i += 3) {
-            float r = X[i] * max, g = X[i + 1] * max, b = X[i + 2] * max;
+            float ir = defaultDomain ? X[i] : (X[i] - domainMinR) / spanR;
+            float ig = defaultDomain ? X[i + 1] : (X[i + 1] - domainMinG) / spanG;
+            float ib = defaultDomain ? X[i + 2] : (X[i + 2] - domainMinB) / spanB;
+            float r = ir * max, g = ig * max, b = ib * max;
             if (r < 0) r = 0; else if (r > max) r = max;
             if (g < 0) g = 0; else if (g > max) g = max;
             if (b < 0) b = 0; else if (b > max) b = max;

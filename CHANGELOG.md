@@ -4,6 +4,17 @@ Semua perubahan penting pada proyek **alphasim** (`com.alphasim.app`) dicatat di
 
 ---
 
+## [1.16.9] — `versionCode 92` (2026-12-26)
+- **Perbaikan Akurasi Warna Preset `.xmp` & `.cube` LUT:**
+  - **`XmpParser.java` dirombak penuh** menyamai model warna Lightroom / `tools/xmp_to_cube.py`:
+    - Kurva **Fritsch-Carlson monotone cubic spline** (menggantikan interpolasi linear kasar & bug perataan R/G/B ke luminance).
+    - Mendukung `Parametric*`, `SplitToning*`, `ColorGrade*`, `GrayMixer*`, dan Camera Calibration (`ShadowTint`, `Red/Green/Blue Hue/Sat`).
+    - Evaluasi `Exposure2012` di ruang linear, `Highlights2012`/`Shadows2012`/`Whites2012`/`Blacks2012`/Contrast, dan 8-band HSL akurat pada virtual `13³` Cube lalu di-fit lewat `Decomposer`.
+    - `crs:Temperature` / `crs:Tint` absolut dari metadata RAW pembuat preset dibatasi aman (`±35` / `±25`) agar tidak merusak WB kamera Sony A7II.
+  - **`Decomposer.java`:** pembobotan adaptif netral/kulit/highlight (`mn > 0.82`) dan pengurangan bobot sudut kubus yang terpotong (*clipped*), sehingga warna putih, abu-abu, kulit, dan bayangan tidak lagi ketarik gelap/hijau.
+  - **`Cube.java`:** dukungan delimiter tab (`\t`) pada `LUT_3D_SIZE` serta parsing & penerapan `DOMAIN_MIN` / `DOMAIN_MAX`.
+  - **`CustomLuts.java`:** versi cache SD dinaikkan (`2%07X.BIN`, tetap aman 8.3) agar cache lama dari decomposer sebelumnya otomatis dihitung ulang.
+
 ## [1.16.8] — `versionCode 91` (2026-12-26)
 - Mengubah nama tampilan aplikasi, judul web gallery, dan file APK menjadi **`AlphaSim`** (`app/AlphaSim.apk`). Package `com.alphasim.app`, preferences `alphasim`, dan folder SD `ALPHASIM/` tetap sama agar data kamera tetap aman saat upgrade.
 

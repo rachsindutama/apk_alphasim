@@ -54,6 +54,24 @@ public class Decomposer {
         double[][] M = new double[3][3];
         M[0][0] = M[1][1] = M[2][2] = 1.0;
 
+        // Weight neutral/skin/midtone colors higher and down-weight clipped cube corners so
+        // compressed saturated extremes cannot drag whites, blacks, and skin tones off-color.
+        double[] weight = new double[n];
+        for (int i = 0; i < n; i++) {
+            float xr = X[i * 3], xg = X[i * 3 + 1], xb = X[i * 3 + 2];
+            float mx = Math.max(xr, Math.max(xg, xb));
+            float mn = Math.min(xr, Math.min(xg, xb));
+            float chroma = mx - mn;
+            double w = 1.0 + 3.0 * Math.exp(-(chroma * chroma) / 0.10);
+            if (mn > 0.82f) w *= 2.0;
+            float lr = L[i * 3], lg = L[i * 3 + 1], lb = L[i * 3 + 2];
+            boolean clipped = (lr <= 0.003f || lr >= 0.997f)
+                    && (lg <= 0.003f || lg >= 0.997f)
+                    && (lb <= 0.003f || lb >= 0.997f);
+            if (clipped && chroma > 0.2f) w *= 0.25;
+            weight[i] = w;
+        }
+
         double[] U = new double[n * 3];
         double[] num = new double[KNOTS];
         double[] den = new double[KNOTS];
@@ -69,17 +87,19 @@ public class Decomposer {
             for (int i = 0; i < n * 3; i++) {
                 U[i] = interp(g, X[i]);
             }
-            // 解 M：W = (UᵀU)⁻¹ UᵀL；M[j][c] = W[c][j]
+            // Weighted solve for M: W = (Uᵀ W U)⁻¹ Uᵀ W L; M[j][c] = W[c][j]
             double[][] A = new double[3][3];
             double[][] B = new double[3][3];
             for (int i = 0; i < n; i++) {
+                double wi = weight[i];
                 double u0 = U[i * 3], u1 = U[i * 3 + 1], u2 = U[i * 3 + 2];
-                A[0][0] += u0 * u0; A[0][1] += u0 * u1; A[0][2] += u0 * u2;
-                A[1][0] += u1 * u0; A[1][1] += u1 * u1; A[1][2] += u1 * u2;
-                A[2][0] += u2 * u0; A[2][1] += u2 * u1; A[2][2] += u2 * u2;
-                B[0][0] += u0 * L[i * 3];     B[0][1] += u0 * L[i * 3 + 1]; B[0][2] += u0 * L[i * 3 + 2];
-                B[1][0] += u1 * L[i * 3];     B[1][1] += u1 * L[i * 3 + 1]; B[1][2] += u1 * L[i * 3 + 2];
-                B[2][0] += u2 * L[i * 3];     B[2][1] += u2 * L[i * 3 + 1]; B[2][2] += u2 * L[i * 3 + 2];
+                double wu0 = wi * u0, wu1 = wi * u1, wu2 = wi * u2;
+                A[0][0] += wu0 * u0; A[0][1] += wu0 * u1; A[0][2] += wu0 * u2;
+                A[1][0] += wu1 * u0; A[1][1] += wu1 * u1; A[1][2] += wu1 * u2;
+                A[2][0] += wu2 * u0; A[2][1] += wu2 * u1; A[2][2] += wu2 * u2;
+                B[0][0] += wu0 * L[i * 3];     B[0][1] += wu0 * L[i * 3 + 1]; B[0][2] += wu0 * L[i * 3 + 2];
+                B[1][0] += wu1 * L[i * 3];     B[1][1] += wu1 * L[i * 3 + 1]; B[1][2] += wu1 * L[i * 3 + 2];
+                B[2][0] += wu2 * L[i * 3];     B[2][1] += wu2 * L[i * 3 + 1]; B[2][2] += wu2 * L[i * 3 + 2];
             }
             double[][] W = mul(inv3(A), B);
             for (int j = 0; j < 3; j++) {
@@ -88,7 +108,7 @@ public class Decomposer {
                 }
             }
 
-            // 解 g（三通道联合 bincount）
+            // Weighted solve for g (joint across 3 channels)
             java.util.Arrays.fill(num, 0);
             java.util.Arrays.fill(den, 0);
             for (int c = 0; c < 3; c++) {
@@ -98,7 +118,7 @@ public class Decomposer {
                     continue;
                 }
                 for (int i = 0; i < n; i++) {
-                    // 其他通道的贡献: others_j = Σ_{c'≠c} M[j][c'] U_{ic'}
+                    double wi = weight[i];
                     double o0 = 0, o1 = 0, o2 = 0;
                     for (int cc = 0; cc < 3; cc++) {
                         if (cc == c) continue;
@@ -109,8 +129,8 @@ public class Decomposer {
                     }
                     double r0 = L[i * 3] - o0, r1 = L[i * 3 + 1] - o1, r2 = L[i * 3 + 2] - o2;
                     int k = knotIdx[i * 3 + c];
-                    num[k] += m0 * r0 + m1 * r1 + m2 * r2;
-                    den[k] += m2sq;
+                    num[k] += wi * (m0 * r0 + m1 * r1 + m2 * r2);
+                    den[k] += wi * m2sq;
                 }
             }
             // 每 knot 的 LS 解 + 空 knot 插值

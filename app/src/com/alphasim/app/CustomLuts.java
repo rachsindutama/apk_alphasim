@@ -381,9 +381,9 @@ public class CustomLuts {
         return f.getName().toUpperCase().endsWith(".XMP");
     }
 
-    /** 8.3-safe cache name tied to the LUT's name and size, so an edited LUT gets converted again. */
+    /** 8.3-safe cache name tied to the LUT's name, size, and v2 decomposer math. */
     private File cacheFile(File lut) {
-        return new File(cacheDir, String.format("%08X.BIN", (lut.getName() + "|" + lut.length()).hashCode()));
+        return new File(cacheDir, String.format("2%07X.BIN", (lut.getName() + "|" + lut.length()).hashCode() & 0x0FFFFFFF));
     }
 
     private File badFile(File lut) {

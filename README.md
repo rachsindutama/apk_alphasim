@@ -14,7 +14,7 @@
 | Info | Detail |
 | :--- | :--- |
 | **Package** | `com.alphasim.app` |
-| **Versi** | `1.16.8` (`versionCode 91`) |
+| **Versi** | `1.16.9` (`versionCode 92`) |
 | **Target Kamera** | Sony A7II (diuji di firmware Android 2.3.7 / API 10) |
 | **APK Siap Pasang** | [`app/AlphaSim.apk`](app/AlphaSim.apk) |
 | **Dokumentasi** | [Tutorial Lengkap](docs/TUTORIAL.md) · [Riwayat Update (Changelog)](CHANGELOG.md) |
@@ -78,7 +78,11 @@ SDCARD/
 
 ---
 
-## Update Terbaru (`v1.16.8`)
+## Update Terbaru (`v1.16.9`)
+
+- **Perbaikan Akurasi `.xmp` & `.cube`:** `XmpParser` dirombak menyamai `tools/xmp_to_cube.py` (spline monoton, HSL 8-band, Color Grading/Split Toning, GrayMixer, Camera Calibration, batas WB absolut aman, fit `13³` via `Decomposer`), pembobotan netral/highlight di `Decomposer`, serta dukungan tab & `DOMAIN_MIN`/`DOMAIN_MAX` di `Cube`. *(Disarankan re-import LUT/XMP lama lewat `Add from SD`.)*
+
+**Sebelumnya (`v1.16.8`):**
 
 - Mengubah nama tampilan aplikasi, judul web gallery, dan file APK menjadi **`AlphaSim`** (`app/AlphaSim.apk`). Package `com.alphasim.app`, preferences `alphasim`, dan folder SD `ALPHASIM/` tetap sama agar upgrade mulus.
 
