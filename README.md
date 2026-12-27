@@ -107,7 +107,7 @@ export SONY_STUBS=/path/to/sony-stubs.jar
 ```
 
 Hasil build ada di `app/AlphaSim.apk`.
-Atau kamu bisa langsung download aplikasinya disini:
+Atau kamu bisa langsung download aplikasinya dari sini:
 https://drive.google.com/file/d/1rLJBebkwjVg_shhvDtJTffzgRrgVVJgz/view?usp=sharing
 
 
