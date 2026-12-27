@@ -93,7 +93,7 @@ export SONY_STUBS=/path/to/sony-stubs.jar
 Hasil build ada di `app/AlphaSim.apk`.
 https://drive.google.com/file/d/1rLJBebkwjVg_shhvDtJTffzgRrgVVJgz/view?usp=sharing
 
-```
+
 ## Dukungan & Traktir Kopi
 
 Jika aplikasi ini bermanfaat untuk karya, bisnis, atau hobi Anda, Anda dapat mendukung pengembangan lebih lanjut dengan cara **Traktir Kopi** ☕ melalui ShopeePay atau QRIS nasional:
