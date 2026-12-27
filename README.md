@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  Aplikasi simulasi film, custom LUT (<code>.cube</code>/<code>.xmp</code>), bingkai PNG custom, dan Wi-Fi file server untuk kamera Sony PMCA (diuji di A7II).
+  Aplikasi simulasi film, custom LUT (.cube & .xmp), Frame custom, dan Wi-Fi file server untuk kamera Sony PMCA.
 </p>
 
 ---
