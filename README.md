@@ -91,6 +91,7 @@ export SONY_STUBS=/path/to/sony-stubs.jar
 ```
 
 Hasil build ada di `app/AlphaSim.apk`.
+https://drive.google.com/file/d/1rLJBebkwjVg_shhvDtJTffzgRrgVVJgz/view?usp=sharing
 
 ## Lisensi
 
