@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  Aplikasi simulasi film, custom LUT (<code>.cube</code>/<code>.xmp</code>), bingkai PNG custom, dan Wi-Fi file server untuk Sony A7II (Android 2.3.7 / API 10, PMCA).
+  Aplikasi simulasi film, custom LUT (<code>.cube</code>/<code>.xmp</code>), bingkai PNG custom, dan Wi-Fi file server untuk kamera Sony PMCA (diuji di A7II).
 </p>
 
 ---
@@ -16,6 +16,18 @@
 | **Versi** | `1.17.0` (`versionCode 92`) |
 | **APK** | [`app/AlphaSim.apk`](app/AlphaSim.apk) |
 | **Panduan** | [Tutorial](docs/TUTORIAL.md) · [Changelog](CHANGELOG.md) |
+
+---
+
+## Kamera yang Didukung
+
+Berjalan di kamera Sony dengan dukungan **PlayMemories Camera Apps (PMCA)** dan API `setExtendedGammaTable` + `setRGBMatrix`:
+
+- **Paling cocok (2 roda atas + tombol lengkap):** `A7`, `A7R`, `A7S`, **`A7II`** *(diuji langsung)*, `A7RII`, `A7SII`.
+- **Kompatibel PMCA (jumlah roda / tombol `C` berbeda):** `A6000`, `A6300`, `A6500`, `A5100`, `RX100 III / IV / V`, `RX10 II / III`.
+- **Tidak bisa dipasang:** kamera Sony tanpa PMCA seperti `A7III` ke atas, `A7C`, `A6100`, `A6400`, `A6600`, `A6700`, `ZV-E10`, `FX30`, dll.
+
+> Ukuran layar selain `640×480` otomatis diskalakan. Pada kamera dengan roda lebih sedikit (`A6000`/`A5100`/`RX100`), sebagian kontrol roda atau shortcut `C1–C3` tidak tersedia.
 
 ---
 

@@ -1,11 +1,15 @@
-# Tutorial AlphaSim (Sony A7II)
+# Tutorial AlphaSim (Sony PMCA / A7II)
 
 ---
 
-## 1. Cara Install
+## 1. Kamera & Cara Install
+
+- **Paling cocok (2 roda atas + tombol lengkap):** `A7`, `A7R`, `A7S`, **`A7II`** *(diuji langsung)*, `A7RII`, `A7SII`.
+- **Kompatibel PMCA (jumlah roda / tombol `C` berbeda):** `A6000`, `A6300`, `A6500`, `A5100`, `RX100 III / IV / V`, `RX10 II / III`.
+- **Tidak didukung:** kamera tanpa PMCA (`A7III` ke atas, `A6400`/`A6600`/`A6700`, `ZV-E10`, `FX30`, dll.).
 
 1. Unduh [`app/AlphaSim.apk`](../app/AlphaSim.apk).
-2. Install ke Sony A7II lewat **PMCA-RE** (`pmca-console install -f AlphaSim.apk`) atau **PMCA-GUI** lewat USB.
+2. Install ke kamera lewat **PMCA-RE** (`pmca-console install -f AlphaSim.apk`) atau **PMCA-GUI** lewat USB.
 3. Buka **AlphaSim** dari menu *Application List* kamera.
 
 > Kalau sebelumnya pakai versi lama (`FilmSim`), AlphaSim terpasang sebagai aplikasi terpisah karena nama paketnya berbeda (`com.alphasim.app`). Setelah dipastikan normal, aplikasi lama bisa dihapus. File di `/LUTS/` dan `/FRAMES/` tetap terbaca.
