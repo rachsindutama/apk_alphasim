@@ -350,7 +350,9 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private MediaRecorder recorder;
     private boolean movieMode;
     private boolean recording;
-    private boolean writingVideo;
+    private volatile boolean writingVideo;
+    private volatile boolean pendingReturnToPhoto;
+    private Runnable pendingBackToPhotos;
     private boolean startWhenReady;
     private int recTime = -1;
 
@@ -516,9 +518,13 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     protected void onPause() {
         super.onPause();
         pausing = true;
+        commitPendingMenuFilm();
+        commitPendingLutPick();
+        clearSdPreview();
         unregisterBatteryReceiver();
         developer.cancel();
         handler.removeCallbacksAndMessages(null);
+        pendingBackToPhotos = null;
         if (hudDimmed) setHudDimmed(false);
         savePrefs(true);
         closeQrPopup();
@@ -527,6 +533,9 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         closeCamera();
         movieMode = false;
         writingVideo = false;
+        pendingReturnToPhoto = false;
+        pendingMenuFilm = false;
+        pendingLutPick = false;
         takingPicture = false;
         s1Held = false;
         shutterHeld = false;
@@ -536,6 +545,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
 
     /** Settings that have to be (re)applied every time the camera is opened. */
     private void startShooting() {
+        applyNeutralIspBase();
         if (savedWb != null) setWhiteBalance(savedWb, savedKelvin, false);
         applyRawMode();
         applyDro();
@@ -732,8 +742,10 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                     runOnUiThread(new Runnable() {
                         public void run() {
                             recording = false;
+                            pendingReturnToPhoto = true;
                             log("recording stopped, last time " + recTime);
                             refreshFilmBar();
+                            cancelPendingBackToPhotos();
                             backToPhotosWhenWritten(0);
                         }
                     });
@@ -744,6 +756,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                     runOnUiThread(new Runnable() {
                         public void run() {
                             writingVideo = true;
+                            refreshFilmBar();
                         }
                     });
                 }
@@ -753,7 +766,12 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                     runOnUiThread(new Runnable() {
                         public void run() {
                             writingVideo = false;
-                            refreshFilmBar();
+                            if (pendingReturnToPhoto && !recording && !startWhenReady) {
+                                cancelPendingBackToPhotos();
+                                finishVideoAndReturnToPhoto();
+                            } else {
+                                refreshFilmBar();
+                            }
                         }
                     });
                 }
@@ -774,8 +792,14 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                         public void run() {
                             log("recorder error " + code);
                             showMessage("Video error " + code);
+                            handler.removeCallbacks(startRecording);
+                            cancelPendingBackToPhotos();
                             recording = false;
+                            writingVideo = false;
+                            startWhenReady = false;
+                            pendingReturnToPhoto = false;
                             refreshFilmBar();
+                            if (movieMode) switchMode(false);
                         }
                     });
                 }
@@ -807,6 +831,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             log("recorder release failed: " + t);
         }
         recorder = null;
+        recording = false;
+        writingVideo = false;
     }
 
     /** Reopens the camera in photo or movie mode, keeping the film look. */
@@ -856,18 +882,82 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         }
     };
 
-    /** After a clip stops, wait for the file to finish writing, then go back to photo mode. */
+    private void cancelPendingBackToPhotos() {
+        if (pendingBackToPhotos != null) {
+            handler.removeCallbacks(pendingBackToPhotos);
+            pendingBackToPhotos = null;
+        }
+    }
+
+    /** After a clip stops, return to photo mode promptly once writing finishes (with a short grace period). */
     private void backToPhotosWhenWritten(final int waited) {
-        handler.postDelayed(new Runnable() {
+        pendingBackToPhotos = new Runnable() {
             public void run() {
-                if (recording || startWhenReady) return;
+                pendingBackToPhotos = null;
+                if (recording || startWhenReady || !pendingReturnToPhoto) return;
                 if (writingVideo && waited < 60) {
                     backToPhotosWhenWritten(waited + 1);
                     return;
                 }
-                if (movieMode) switchMode(false);
+                if (!writingVideo && waited < 2) {
+                    backToPhotosWhenWritten(waited + 1);
+                    return;
+                }
+                finishVideoAndReturnToPhoto();
             }
-        }, 500);
+        };
+        handler.postDelayed(pendingBackToPhotos, 250);
+    }
+
+    /** Finalizes the recorded clip, exits movie mode immediately, and triggers gallery/server index refresh. */
+    private void finishVideoAndReturnToPhoto() {
+        pendingReturnToPhoto = false;
+        writingVideo = false;
+        if (movieMode) switchMode(false);
+        notifyMediaGalleryUpdated();
+    }
+
+    /** Forces Sony Avindex and AlphaSim's web gallery to pick up newly recorded video clips immediately. */
+    private void notifyMediaGalleryUpdated() {
+        if (fileServer != null) fileServer.invalidateMediaCache();
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    String[] ids = AvindexStore.getExternalMediaIds();
+                    if (ids != null && ids.length > 0 && ids[0] != null) {
+                        String mediaId = ids[0];
+                        try {
+                            AvindexStore.Files.waitAndUpdateDatabase(getContentResolver(), mediaId);
+                        } catch (Throwable ignored) {
+                        }
+                        try {
+                            AvindexStore.loadMedia(mediaId, AvindexStore.CONTENT_TYPE_LOAD_MP4);
+                        } catch (Throwable ignored) {
+                        }
+                        try {
+                            AvindexStore.loadMedia(mediaId, AvindexStore.CONTENT_TYPE_LOAD_AVCHD);
+                        } catch (Throwable ignored) {
+                        }
+                        try {
+                            AvindexStore.loadMedia(mediaId, AvindexStore.CONTENT_TYPE_LOAD_XAVC);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }, "avindex-refresh");
+        t.setDaemon(true);
+        t.start();
+        handler.postDelayed(new Runnable() {
+            public void run() {
+                if (fileServer != null) fileServer.invalidateMediaCache();
+            }
+        }, 1000L);
     }
 
     /** Undoes the look and hands the camera back (on exit, and while reviewing photos, like Sony's apps). */
@@ -887,6 +977,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         }
         handler.removeCallbacks(poll);
         handler.removeCallbacks(startRecording);
+        cancelPendingBackToPhotos();
         startWhenReady = false;
         releaseRecorder();
         clearLook();
@@ -1879,6 +1970,23 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             lookCache.put(f.file, cached);
         }
         return cached;
+    }
+
+    /** Resets Sony Picture Effect, Creative Style, Contrast, and Saturation to neutral so LUT/XMP colors match accurately. */
+    private void applyNeutralIspBase() {
+        if (camera == null) return;
+        try {
+            Camera.Parameters p = camera.createEmptyParameters();
+            CameraEx.ParametersModifier m = camera.createParametersModifier(p);
+            boolean any = false;
+            try { m.setPictureEffect(CameraEx.ParametersModifier.PICTURE_EFFECT_OFF); any = true; } catch (Throwable ignored) {}
+            try { m.setColorMode(CameraEx.ParametersModifier.COLOR_MODE_STANDARD); any = true; } catch (Throwable ignored) {}
+            try { m.setContrast(0); any = true; } catch (Throwable ignored) {}
+            try { m.setSaturation(0); any = true; } catch (Throwable ignored) {}
+            if (any) camera.getNormalCamera().setParameters(p);
+        } catch (Throwable t) {
+            log("applyNeutralIspBase failed: " + t);
+        }
     }
 
     /** Writes the current film (at the current strength) into the pipeline, or clears it. */
@@ -3776,6 +3884,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         } catch (Throwable t) {
             log("applyModeDial failed: " + t);
         }
+        applyNeutralIspBase();
+        applyLook();
         readExposure();
         refreshTrackingAndAreaCapabilities();
     }
@@ -4040,9 +4150,14 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 }
                 handler.postDelayed(new Runnable() {
                     public void run() {
+                        if (fileServer != null) fileServer.invalidateMediaCache();
+                    }
+                }, 1000);
+                handler.postDelayed(new Runnable() {
+                    public void run() {
                         recordShot(label, shotTime);
                     }
-                }, 3000);
+                }, 1200);
             }
         });
     }
@@ -4718,7 +4833,14 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         }
         if (scan == ScalarInput.ISV_KEY_S2) {
             if (event.getRepeatCount() > 0 || (shutterHeld && isBurstDrive())) return true;
-            if (recording) return true;
+            if (recording) {
+                showMessage("Stop recording first");
+                return true;
+            }
+            if (writingVideo) {
+                showMessage("Wait for video to finish saving");
+                return true;
+            }
             if (movieMode) {
                 switchMode(false);
                 showMessage("Photo mode");

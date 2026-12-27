@@ -87,17 +87,23 @@ public class CustomLuts {
         if (isXmpFile(f)) {
             ok = importXmpToStore(f, store, listener);
         } else {
-            File cache = cacheFile(f);
-            if (existsFile(cache)) {
-                ok = saveCachedCubeToStore(f, cache, store, listener);
-            } else {
-                ok = convertCubeToStore(f, 1, 1, store, listener, false, false);
-            }
+            // Always decompose from source .cube so stale unversioned SD .BIN caches can never poison results
+            ok = convertCubeToStore(f, 1, 1, store, listener, false, false);
         }
         if (ok && listener != null) {
             listener.onProgress(store.loadSaved());
         }
         return ok;
+    }
+
+    /**
+     * Converts a LutParams object into a FilmLibrary.Look instance.
+     */
+    public static FilmLibrary.Look paramsToLook(LutParams p) {
+        FilmLibrary.Look lk = new FilmLibrary.Look();
+        System.arraycopy(p.gamma, 0, lk.gamma, 0, 1024);
+        System.arraycopy(p.matrix, 0, lk.matrix, 0, 9);
+        return lk;
     }
 
     /**
@@ -116,21 +122,13 @@ public class CustomLuts {
         if (!existsFile(f)) throw new IOException("SD LUT file missing");
         if (genCounter != null && genCounter.get() != expectedGen) return null;
         if (isXmpFile(f)) {
-            return XmpParser.loadCached(f);
-        }
-        File cache = cacheFile(f);
-        if (existsFile(cache)) {
-            FilmLibrary.Film cached = new FilmLibrary.Film("preview:" + f.getName(), f.getName(), BRAND, "Custom", 0f, cache, null);
-            return FilmLibrary.load(null, cached);
+            return XmpParser.previewCached(f, genCounter, expectedGen);
         }
         Cube cube = Cube.load(f);
         if (genCounter != null && genCounter.get() != expectedGen) return null;
         LutParams p = Decomposer.decomposeFast(cube, genCounter, expectedGen);
         if (p == null) return null;
-        FilmLibrary.Look lk = new FilmLibrary.Look();
-        System.arraycopy(p.gamma, 0, lk.gamma, 0, 1024);
-        System.arraycopy(p.matrix, 0, lk.matrix, 0, 9);
-        return lk;
+        return paramsToLook(p);
     }
 
     private boolean importXmpToStore(File f, InternalLuts store, Listener listener) {
@@ -181,9 +179,7 @@ public class CustomLuts {
                     return true;
                 }
             }
-            FilmLibrary.Look lk = new FilmLibrary.Look();
-            System.arraycopy(p.gamma, 0, lk.gamma, 0, 1024);
-            System.arraycopy(p.matrix, 0, lk.matrix, 0, 9);
+            FilmLibrary.Look lk = paramsToLook(p);
             store.saveFromLook(id, label, "Custom", (float) errVal, lk);
             return true;
         } catch (Throwable t) {
@@ -228,7 +224,7 @@ public class CustomLuts {
             listener.onLog("Syncing " + dir.getAbsolutePath() + ": " + items.size() + " SD presets (internal=" + saved.size() + ")");
         }
 
-        // Phase 1: Sync .XMP presets and copy any already-cached SD .BIN files into internal storage (SD stays read-only)
+        // Phase 1: Sync .XMP presets directly from source (SD stays strictly read-only, never reuse stale .BIN)
         List<File> toConvert = new ArrayList<File>();
         boolean updated = false;
         for (File f : items) {
@@ -240,13 +236,7 @@ public class CustomLuts {
             }
             String label = expectedLabel(f);
             if (!forceReimport && store.isSavedOrDismissed(label)) continue;
-            File cache = cacheFile(f);
-            if (existsFile(badFile(f))) continue;
-            if (existsFile(cache)) {
-                if (saveCachedCubeToStore(f, cache, store, listener)) updated = true;
-            } else {
-                toConvert.add(f);
-            }
+            toConvert.add(f);
         }
         if (updated && listener != null) {
             listener.onProgress(store.loadSaved());
@@ -381,9 +371,9 @@ public class CustomLuts {
         return f.getName().toUpperCase().endsWith(".XMP");
     }
 
-    /** 8.3-safe cache name tied to the LUT's name, size, and v2 decomposer math. */
+    /** 8.3-safe cache name tied to the LUT's name and size, so an edited LUT gets converted again. */
     private File cacheFile(File lut) {
-        return new File(cacheDir, String.format("2%07X.BIN", (lut.getName() + "|" + lut.length()).hashCode() & 0x0FFFFFFF));
+        return new File(cacheDir, String.format("%08X.BIN", (lut.getName() + "|" + lut.length()).hashCode()));
     }
 
     private File badFile(File lut) {

@@ -4,16 +4,21 @@ Semua perubahan penting pada proyek **alphasim** (`com.alphasim.app`) dicatat di
 
 ---
 
-## [1.16.9] — `versionCode 92` (2026-12-26)
-- **Perbaikan Akurasi Warna Preset `.xmp` & `.cube` LUT:**
-  - **`XmpParser.java` dirombak penuh** menyamai model warna Lightroom / `tools/xmp_to_cube.py`:
-    - Kurva **Fritsch-Carlson monotone cubic spline** (menggantikan interpolasi linear kasar & bug perataan R/G/B ke luminance).
-    - Mendukung `Parametric*`, `SplitToning*`, `ColorGrade*`, `GrayMixer*`, dan Camera Calibration (`ShadowTint`, `Red/Green/Blue Hue/Sat`).
-    - Evaluasi `Exposure2012` di ruang linear, `Highlights2012`/`Shadows2012`/`Whites2012`/`Blacks2012`/Contrast, dan 8-band HSL akurat pada virtual `13³` Cube lalu di-fit lewat `Decomposer`.
-    - `crs:Temperature` / `crs:Tint` absolut dari metadata RAW pembuat preset dibatasi aman (`±35` / `±25`) agar tidak merusak WB kamera Sony A7II.
-  - **`Decomposer.java`:** pembobotan adaptif netral/kulit/highlight (`mn > 0.82`) dan pengurangan bobot sudut kubus yang terpotong (*clipped*), sehingga warna putih, abu-abu, kulit, dan bayangan tidak lagi ketarik gelap/hijau.
-  - **`Cube.java`:** dukungan delimiter tab (`\t`) pada `LUT_3D_SIZE` serta parsing & penerapan `DOMAIN_MIN` / `DOMAIN_MAX`.
-  - **`CustomLuts.java`:** versi cache SD dinaikkan (`2%07X.BIN`, tetap aman 8.3) agar cache lama dari decomposer sebelumnya otomatis dihitung ulang.
+## [1.17.0] — `versionCode 92` (2026-12-27)
+- **Akurasi Warna `.xmp` & `.cube` LUT (`XmpParser.java`, `Decomposer.java`, `Cube.java`, `CustomLuts.java`):**
+  - Rewrite **`XmpParser.java`** memakai pipeline warna Lightroom lengkap: *linear-light* Exposure/WB (dengan proteksi `WhiteBalance="As Shot"` agar Kelvin foto asli tidak merusak warna), Whites/Blacks/Highlights/Shadows, S-curve Contrast, kurva *Parametric* & *Fritsch-Carlson monotone cubic Hermite spline*, Camera Calibration, 8-band HSL / Grayscale Mixer, Vibrance/Saturation, dan Color Grading / Split Toning. Dievaluasi ke grid 3D (`17³` import / `12³` preview) lalu difit ke Sony ISP lewat `Decomposer`.
+  - Pulihkan **`Decomposer` *photo-weighted*** (prioritas netral, kulit, langit, dan daun + *anchor* sumbu netral `sat < 0.06` sebesar `2.5×`) dan *clamp* aman matriks/gamma.
+  - Perbaiki **`Cube.java`**: hapus komentar inline `#`, dukung delimiter tab (`LUT_3D_SIZE\t33`), baca `DOMAIN_MIN`/`DOMAIN_MAX`, subsampling merata untuk LUT `64³`/`65³`, dan *clamp* `[0, 1]`.
+  - Hapus penggunaan ulang `.BIN` lama dari SD `LUTCACHE` di **`CustomLuts.java`** agar cache lama tidak meracuni import/preview dan SD tetap 100% *read-only*.
+  - Tambahkan **`applyNeutralIspBase()`** (`PICTURE_EFFECT_OFF`, `COLOR_MODE_STANDARD`, `contrast=0`, `saturation=0`) di `startShooting()` dan setelah `applyModeDial()` agar Creative Style / Picture Effect kamera tidak menimpa warna LUT/XMP.
+- **Perbaikan Delay Video Masuk Galeri & Bug Recorder (`AlphaSimActivity.java`, `CameraFileServer.java`):**
+  - Kembali ke mode foto seketika saat `onStreamWriteListener.onCompleted()` selesai (tidak lagi menunggu polling 500ms) dengan *grace* singkat 500ms & batas aman 15s (bukan 30s).
+  - Panggil `AvindexStore.Files.waitAndUpdateDatabase(...)` + `AvindexStore.loadMedia(...)` (`MP4`/`AVCHD`/`XAVC`) di background setelah rekaman selesai agar video langsung terindeks di galeri native.
+  - Percepat refresh foto di `onShutter` (`3000ms → 1200ms` + invalidasi cache server di `1000ms`), turunkan `LIST_CACHE_MS` ke `1500ms`, dan tambahkan *silent auto-refresh* tiap `5s` di web gallery (hanya redraw saat daftar berubah).
+- **Perbaikan Bug Lainnya (`AlphaSimActivity.java`):**
+  - Cegah tombol shutter `S2` mengganggu proses `writingVideo` (menghindari file video korup).
+  - Reset state `writingVideo`/`startWhenReady`/`pendingReturnToPhoto` dan kembali ke mode foto otomatis saat `MediaRecorder.OnErrorListener` terjadi.
+  - Commit pilihan film/LUT tertunda & batalkan preview SD di `onPause()`.
 
 ## [1.16.8] — `versionCode 91` (2026-12-26)
 - Mengubah nama tampilan aplikasi, judul web gallery, dan file APK menjadi **`AlphaSim`** (`app/AlphaSim.apk`). Package `com.alphasim.app`, preferences `alphasim`, dan folder SD `ALPHASIM/` tetap sama agar data kamera tetap aman saat upgrade.

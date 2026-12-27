@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.alphasim.app"
     android:versionCode="92"
-    android:versionName="1.16.9" >
+    android:versionName="1.17.0" >
 
     <uses-sdk android:minSdkVersion="10" android:targetSdkVersion="10" />
     <uses-permission android:name="android.permission.CAMERA" />

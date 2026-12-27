@@ -15,20 +15,26 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class Decomposer {
     private static final int KNOTS = LutParams.KNOTS;
     private static final int GRID = 18;
-    private static final int ITERS = 20;
+    private static final int ITERS = 24;
     private static final int FAST_GRID = 12;
-    private static final int FAST_ITERS = 10;
+    private static final int FAST_ITERS = 12;
 
     public static LutParams decompose(Cube cube) {
-        return decomposeInternal(cube, GRID, ITERS, null, 0);
+        return decomposeInternal(cube, GRID, ITERS, true, null, 0);
+    }
+
+    /** Photo-weighted decomposition prioritizing neutrals, skin tones, sky, and foliage. */
+    public static LutParams decomposePhotoWeighted(Cube cube) {
+        return decomposeInternal(cube, GRID, ITERS, true, null, 0);
     }
 
     /** Fast, abortable decomposition for live SD LUT preview on low-power camera CPUs. Returns null if cancelled. */
     public static LutParams decomposeFast(Cube cube, AtomicInteger genCounter, int expectedGen) {
-        return decomposeInternal(cube, FAST_GRID, FAST_ITERS, genCounter, expectedGen);
+        return decomposeInternal(cube, FAST_GRID, FAST_ITERS, true, genCounter, expectedGen);
     }
 
-    private static LutParams decomposeInternal(Cube cube, int grid, int iters, AtomicInteger genCounter, int expectedGen) {
+    private static LutParams decomposeInternal(Cube cube, int grid, int iters, boolean photoWeighted,
+            AtomicInteger genCounter, int expectedGen) {
         if (genCounter != null && genCounter.get() != expectedGen) return null;
         int n = grid * grid * grid;
         // 采样网格
@@ -54,30 +60,30 @@ public class Decomposer {
         double[][] M = new double[3][3];
         M[0][0] = M[1][1] = M[2][2] = 1.0;
 
-        // Weight neutral/skin/midtone colors higher and down-weight clipped cube corners so
-        // compressed saturated extremes cannot drag whites, blacks, and skin tones off-color.
-        double[] weight = new double[n];
-        for (int i = 0; i < n; i++) {
-            float xr = X[i * 3], xg = X[i * 3 + 1], xb = X[i * 3 + 2];
-            float mx = Math.max(xr, Math.max(xg, xb));
-            float mn = Math.min(xr, Math.min(xg, xb));
-            float chroma = mx - mn;
-            double w = 1.0 + 3.0 * Math.exp(-(chroma * chroma) / 0.10);
-            if (mn > 0.82f) w *= 2.0;
-            float lr = L[i * 3], lg = L[i * 3 + 1], lb = L[i * 3 + 2];
-            boolean clipped = (lr <= 0.003f || lr >= 0.997f)
-                    && (lg <= 0.003f || lg >= 0.997f)
-                    && (lb <= 0.003f || lb >= 0.997f);
-            if (clipped && chroma > 0.2f) w *= 0.25;
-            weight[i] = w;
-        }
-
         double[] U = new double[n * 3];
         double[] num = new double[KNOTS];
         double[] den = new double[KNOTS];
         int[] knotIdx = new int[n * 3];
         for (int i = 0; i < n * 3; i++) {
             knotIdx[i] = Math.round(X[i] * (KNOTS - 1));
+        }
+
+        double[] wt = new double[n];
+        for (int i = 0; i < n; i++) {
+            if (!photoWeighted) {
+                wt[i] = 1.0;
+                continue;
+            }
+            float xr = X[i * 3], xg = X[i * 3 + 1], xb = X[i * 3 + 2];
+            double mx = Math.max(xr, Math.max(xg, xb));
+            double mn = Math.min(xr, Math.min(xg, xb));
+            double sat = mx - mn;
+            double w = 0.05 + Math.exp(-(sat / 0.35) * (sat / 0.35));
+            if (sat < 0.06) {
+                // Anchor blacks, greys, and whites strongly so neutral balance doesn't drift to saturated hues
+                w *= 10.0;
+            }
+            wt[i] = w;
         }
 
         double[] newg = new double[KNOTS];
@@ -87,19 +93,19 @@ public class Decomposer {
             for (int i = 0; i < n * 3; i++) {
                 U[i] = interp(g, X[i]);
             }
-            // Weighted solve for M: W = (Uᵀ W U)⁻¹ Uᵀ W L; M[j][c] = W[c][j]
+            // 解 M：W = (UᵀWU)⁻¹ UᵀWL；M[j][c] = W[c][j]
             double[][] A = new double[3][3];
             double[][] B = new double[3][3];
             for (int i = 0; i < n; i++) {
-                double wi = weight[i];
-                double u0 = U[i * 3], u1 = U[i * 3 + 1], u2 = U[i * 3 + 2];
-                double wu0 = wi * u0, wu1 = wi * u1, wu2 = wi * u2;
-                A[0][0] += wu0 * u0; A[0][1] += wu0 * u1; A[0][2] += wu0 * u2;
-                A[1][0] += wu1 * u0; A[1][1] += wu1 * u1; A[1][2] += wu1 * u2;
-                A[2][0] += wu2 * u0; A[2][1] += wu2 * u1; A[2][2] += wu2 * u2;
-                B[0][0] += wu0 * L[i * 3];     B[0][1] += wu0 * L[i * 3 + 1]; B[0][2] += wu0 * L[i * 3 + 2];
-                B[1][0] += wu1 * L[i * 3];     B[1][1] += wu1 * L[i * 3 + 1]; B[1][2] += wu1 * L[i * 3 + 2];
-                B[2][0] += wu2 * L[i * 3];     B[2][1] += wu2 * L[i * 3 + 1]; B[2][2] += wu2 * L[i * 3 + 2];
+                double wi = wt[i];
+                double v0 = U[i * 3], v1 = U[i * 3 + 1], v2 = U[i * 3 + 2];
+                double u0 = v0 * wi, u1 = v1 * wi, u2 = v2 * wi;
+                A[0][0] += u0 * v0; A[0][1] += u0 * v1; A[0][2] += u0 * v2;
+                A[1][0] += u1 * v0; A[1][1] += u1 * v1; A[1][2] += u1 * v2;
+                A[2][0] += u2 * v0; A[2][1] += u2 * v1; A[2][2] += u2 * v2;
+                B[0][0] += u0 * L[i * 3];     B[0][1] += u0 * L[i * 3 + 1]; B[0][2] += u0 * L[i * 3 + 2];
+                B[1][0] += u1 * L[i * 3];     B[1][1] += u1 * L[i * 3 + 1]; B[1][2] += u1 * L[i * 3 + 2];
+                B[2][0] += u2 * L[i * 3];     B[2][1] += u2 * L[i * 3 + 1]; B[2][2] += u2 * L[i * 3 + 2];
             }
             double[][] W = mul(inv3(A), B);
             for (int j = 0; j < 3; j++) {
@@ -108,7 +114,7 @@ public class Decomposer {
                 }
             }
 
-            // Weighted solve for g (joint across 3 channels)
+            // 解 g（三通道联合加权 bincount）
             java.util.Arrays.fill(num, 0);
             java.util.Arrays.fill(den, 0);
             for (int c = 0; c < 3; c++) {
@@ -118,7 +124,7 @@ public class Decomposer {
                     continue;
                 }
                 for (int i = 0; i < n; i++) {
-                    double wi = weight[i];
+                    // 其他通道的贡献: others_j = Σ_{c'≠c} M[j][c'] U_{ic'}
                     double o0 = 0, o1 = 0, o2 = 0;
                     for (int cc = 0; cc < 3; cc++) {
                         if (cc == c) continue;
@@ -128,9 +134,10 @@ public class Decomposer {
                         o2 += M[2][cc] * u;
                     }
                     double r0 = L[i * 3] - o0, r1 = L[i * 3 + 1] - o1, r2 = L[i * 3 + 2] - o2;
+                    double wi = wt[i];
                     int k = knotIdx[i * 3 + c];
-                    num[k] += wi * (m0 * r0 + m1 * r1 + m2 * r2);
-                    den[k] += wi * m2sq;
+                    num[k] += (m0 * r0 + m1 * r1 + m2 * r2) * wi;
+                    den[k] += m2sq * wi;
                 }
             }
             // 每 knot 的 LS 解 + 空 knot 插值
@@ -179,14 +186,16 @@ public class Decomposer {
             }
         }
 
-        // 量化
+        // 量化 (clamped safely for Sony ISP fixed-point range)
         LutParams out = new LutParams();
         for (int k = 0; k < KNOTS; k++) {
-            out.gamma[k] = (int) Math.round(g[k] * 1023);
+            int gv = (int) Math.round(g[k] * 1023);
+            out.gamma[k] = gv < 0 ? 0 : gv > 1023 ? 1023 : gv;
         }
         for (int j = 0; j < 3; j++) {
             for (int c = 0; c < 3; c++) {
-                out.matrix[j * 3 + c] = (int) Math.round(M[j][c] * LutParams.MATRIX_SCALE);
+                int mv = (int) Math.round(M[j][c] * LutParams.MATRIX_SCALE);
+                out.matrix[j * 3 + c] = mv < -2048 ? -2048 : mv > 3072 ? 3072 : mv;
             }
         }
         return out;

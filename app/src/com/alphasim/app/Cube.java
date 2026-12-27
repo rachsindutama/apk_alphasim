@@ -13,8 +13,8 @@ import java.io.IOException;
 public class Cube {
     public int size;
     public float[] data; // size³ * 3, index(r, g, b) = ((b * size + g) * size + r) * 3
-    public float domainMinR = 0f, domainMinG = 0f, domainMinB = 0f;
-    public float domainMaxR = 1f, domainMaxG = 1f, domainMaxB = 1f;
+    public float[] domainMin = {0f, 0f, 0f};
+    public float[] domainMax = {1f, 1f, 1f};
 
     public static Cube load(File f) throws IOException {
         Cube c = new Cube();
@@ -25,14 +25,16 @@ public class Cube {
             int outSize = 0;
             int totalOrig = 0;
             boolean subsample = false;
-            boolean oddEnd = false;
+            boolean[] keepAxis = null;
             int entryIdx = 0;
             int n = 0;
             float[] triple = new float[3];
             String line;
             while ((line = br.readLine()) != null) {
+                int hash = line.indexOf('#');
+                if (hash >= 0) line = line.substring(0, hash);
                 line = line.trim();
-                if (line.length() == 0 || line.charAt(0) == '#') continue;
+                if (line.length() == 0) continue;
                 char first = line.charAt(0);
                 if ((first >= '0' && first <= '9') || first == '-' || first == '.' || first == '+') {
                     if (buf == null) throw new IOException("values before LUT_3D_SIZE");
@@ -43,16 +45,13 @@ public class Cube {
                         int t = entryIdx / origSize;
                         int g = t % origSize;
                         int b = t / origSize;
-                        int lastOrig = origSize - 1;
-                        keep = ((r == lastOrig) || ((r & 1) == 0 && (oddEnd || r < lastOrig - 1)))
-                                && ((g == lastOrig) || ((g & 1) == 0 && (oddEnd || g < lastOrig - 1)))
-                                && ((b == lastOrig) || ((b & 1) == 0 && (oddEnd || b < lastOrig - 1)));
+                        keep = keepAxis[r] && keepAxis[g] && keepAxis[b];
                     }
                     entryIdx++;
                     if (keep && parseTriple(line, triple) && n + 3 <= buf.length) {
-                        buf[n++] = triple[0];
-                        buf[n++] = triple[1];
-                        buf[n++] = triple[2];
+                        buf[n++] = clamp01(triple[0]);
+                        buf[n++] = clamp01(triple[1]);
+                        buf[n++] = clamp01(triple[2]);
                     }
                     if (entryIdx >= totalOrig) break; // Ignore trailing #64BLOB / binary metadata
                     continue;
@@ -60,33 +59,37 @@ public class Cube {
                 String upper = line.toUpperCase();
                 if (upper.startsWith("LUT_3D_SIZE") || upper.startsWith("LUT_SIZE")) {
                     String[] parts = upper.split("\\s+");
-                    if (parts.length < 2) throw new IOException("bad cube size line: " + line);
-                    origSize = Integer.parseInt(parts[1]);
-                    if (origSize < 2 || origSize > 65) throw new IOException("LUT size " + origSize + " is too big, use up to 65 point LUT");
+                    if (parts.length < 2) throw new IOException("bad cube: missing LUT_3D_SIZE value");
+                    origSize = Integer.parseInt(parts[1].trim());
+                    if (origSize < 2 || origSize > 65) {
+                        throw new IOException("LUT size " + origSize + " is too big, use up to 65 point LUT");
+                    }
                     subsample = origSize > 33;
-                    oddEnd = (origSize & 1) == 1;
-                    outSize = subsample ? (origSize + 1) / 2 : origSize;
+                    outSize = subsample ? 33 : origSize;
+                    if (subsample) {
+                        keepAxis = buildKeepMask(origSize, outSize);
+                    }
                     totalOrig = origSize * origSize * origSize;
                     c.size = outSize;
                     buf = new float[outSize * outSize * outSize * 3];
                 } else if (upper.startsWith("DOMAIN_MIN")) {
-                    String[] parts = line.split("\\s+");
-                    if (parts.length >= 4) {
-                        c.domainMinR = Float.parseFloat(parts[1]);
-                        c.domainMinG = Float.parseFloat(parts[2]);
-                        c.domainMinB = Float.parseFloat(parts[3]);
+                    String rest = line.substring(10).trim();
+                    if (parseTriple(rest, triple)) {
+                        c.domainMin[0] = triple[0];
+                        c.domainMin[1] = triple[1];
+                        c.domainMin[2] = triple[2];
                     }
                 } else if (upper.startsWith("DOMAIN_MAX")) {
-                    String[] parts = line.split("\\s+");
-                    if (parts.length >= 4) {
-                        c.domainMaxR = Float.parseFloat(parts[1]);
-                        c.domainMaxG = Float.parseFloat(parts[2]);
-                        c.domainMaxB = Float.parseFloat(parts[3]);
+                    String rest = line.substring(10).trim();
+                    if (parseTriple(rest, triple)) {
+                        c.domainMax[0] = triple[0];
+                        c.domainMax[1] = triple[1];
+                        c.domainMax[2] = triple[2];
                     }
                 } else if (upper.startsWith("LUT_1D_SIZE")) {
                     throw new IOException("1D LUTs aren't supported");
                 }
-                // TITLE, DOMAIN_MIN/MAX and other keywords are ignored
+                // TITLE and other keywords are ignored
             }
             if (buf == null || n != buf.length) {
                 throw new IOException("bad cube: size=" + origSize + " out=" + outSize + " values=" + n / 3);
@@ -96,6 +99,45 @@ public class Cube {
         } finally {
             br.close();
         }
+    }
+
+    /** Builds a boolean mask selecting exactly outSize evenly spaced indices across 0..origSize-1. */
+    private static boolean[] buildKeepMask(int origSize, int outSize) {
+        boolean[] keep = new boolean[origSize];
+        int last = -1;
+        int picked = 0;
+        for (int i = 0; i < outSize; i++) {
+            int idx = Math.round(i * (origSize - 1) / (float) (outSize - 1));
+            if (idx <= last) idx = last + 1;
+            if (idx >= origSize) idx = origSize - 1;
+            keep[idx] = true;
+            last = idx;
+            picked++;
+        }
+        // Guarantee endpoints and exact count
+        if (!keep[0]) keep[0] = true;
+        if (!keep[origSize - 1]) keep[origSize - 1] = true;
+        if (picked != outSize) {
+            int count = 0;
+            for (int i = 0; i < origSize; i++) if (keep[i]) count++;
+            for (int i = 1; i < origSize - 1 && count < outSize; i++) {
+                if (!keep[i]) {
+                    keep[i] = true;
+                    count++;
+                }
+            }
+            for (int i = origSize - 2; i >= 1 && count > outSize; i--) {
+                if (keep[i]) {
+                    keep[i] = false;
+                    count--;
+                }
+            }
+        }
+        return keep;
+    }
+
+    private static float clamp01(float v) {
+        return v < 0f ? 0f : v > 1f ? 1f : v;
     }
 
     /** Zero-allocation fast parser for three whitespace-separated floats. */
@@ -166,23 +208,20 @@ public class Cube {
         return (float) (neg ? -res : res);
     }
 
-    /** Trilinear sampling. X: input points, length N*3 (0..1); out: length N*3. */
+    /** Trilinear sampling. X: input points, length N*3 (0..1); out: length N*3 (clamped 0..1). */
     public void sample(float[] X, float[] out) {
         int s = size;
         float max = s - 1;
-        float spanR = domainMaxR - domainMinR;
-        float spanG = domainMaxG - domainMinG;
-        float spanB = domainMaxB - domainMinB;
-        if (Math.abs(spanR) < 1e-6f) spanR = 1f;
-        if (Math.abs(spanG) < 1e-6f) spanG = 1f;
-        if (Math.abs(spanB) < 1e-6f) spanB = 1f;
-        boolean defaultDomain = (domainMinR == 0f && domainMinG == 0f && domainMinB == 0f
-                && domainMaxR == 1f && domainMaxG == 1f && domainMaxB == 1f);
+        float minR = domainMin[0], spanR = domainMax[0] - minR;
+        float minG = domainMin[1], spanG = domainMax[1] - minG;
+        float minB = domainMin[2], spanB = domainMax[2] - minB;
+        float invR = Math.abs(spanR) > 1e-6f ? 1f / spanR : 1f;
+        float invG = Math.abs(spanG) > 1e-6f ? 1f / spanG : 1f;
+        float invB = Math.abs(spanB) > 1e-6f ? 1f / spanB : 1f;
         for (int i = 0; i < X.length; i += 3) {
-            float ir = defaultDomain ? X[i] : (X[i] - domainMinR) / spanR;
-            float ig = defaultDomain ? X[i + 1] : (X[i + 1] - domainMinG) / spanG;
-            float ib = defaultDomain ? X[i + 2] : (X[i + 2] - domainMinB) / spanB;
-            float r = ir * max, g = ig * max, b = ib * max;
+            float r = (X[i] - minR) * invR * max;
+            float g = (X[i + 1] - minG) * invG * max;
+            float b = (X[i + 2] - minB) * invB * max;
             if (r < 0) r = 0; else if (r > max) r = max;
             if (g < 0) g = 0; else if (g > max) g = max;
             if (b < 0) b = 0; else if (b > max) b = max;
@@ -200,9 +239,9 @@ public class Cube {
                 acc1 += w * data[idx + 1];
                 acc2 += w * data[idx + 2];
             }
-            out[i] = acc0;
-            out[i + 1] = acc1;
-            out[i + 2] = acc2;
+            out[i] = clamp01(acc0);
+            out[i + 1] = clamp01(acc1);
+            out[i + 2] = clamp01(acc2);
         }
     }
 }

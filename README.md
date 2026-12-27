@@ -14,7 +14,7 @@
 | Info | Detail |
 | :--- | :--- |
 | **Package** | `com.alphasim.app` |
-| **Versi** | `1.16.9` (`versionCode 92`) |
+| **Versi** | `1.17.0` (`versionCode 92`) |
 | **Target Kamera** | Sony A7II (diuji di firmware Android 2.3.7 / API 10) |
 | **APK Siap Pasang** | [`app/AlphaSim.apk`](app/AlphaSim.apk) |
 | **Dokumentasi** | [Tutorial Lengkap](docs/TUTORIAL.md) · [Riwayat Update (Changelog)](CHANGELOG.md) |
@@ -78,9 +78,11 @@ SDCARD/
 
 ---
 
-## Update Terbaru (`v1.16.9`)
+## Update Terbaru (`v1.17.0`)
 
-- **Perbaikan Akurasi `.xmp` & `.cube`:** `XmpParser` dirombak menyamai `tools/xmp_to_cube.py` (spline monoton, HSL 8-band, Color Grading/Split Toning, GrayMixer, Camera Calibration, batas WB absolut aman, fit `13³` via `Decomposer`), pembobotan netral/highlight di `Decomposer`, serta dukungan tab & `DOMAIN_MIN`/`DOMAIN_MAX` di `Cube`. *(Disarankan re-import LUT/XMP lama lewat `Add from SD`.)*
+- **Akurasi Warna `.xmp` & `.cube` LUT:** rewrite `XmpParser` (pipeline Lightroom lengkap + kurva *monotone cubic spline* + proteksi `As Shot` WB), `Decomposer` *photo-weighted* dengan *anchor* netral, perbaikan parser `Cube` (`DOMAIN_MIN/MAX`, tab, subsampling `64³`), dan reset ISP netral (`applyNeutralIspBase()`). *(Import ulang LUT/XMP custom lama agar memakai hasil kalkulasi baru.)*
+- **Video Lebih Cepat Masuk Galeri:** langsung keluar mode movie saat write selesai, trigger `AvindexStore.Files.waitAndUpdateDatabase` + `loadMedia`, percepat `LIST_CACHE_MS` (`1.5s`), dan tambah *silent auto-refresh* web gallery tiap `5s`.
+- **Fix Bug Recorder & Lifecycle:** guard `S2` saat `writingVideo`, recovery otomatis saat error recorder, dan commit pilihan tertunda di `onPause()`.
 
 **Sebelumnya (`v1.16.8`):**
 
