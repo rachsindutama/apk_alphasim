@@ -87,12 +87,12 @@ Driver ExFAT bawaan kamera Sony (seperti A7II) hanya mau membuka file di SD Card
 
 | Nama Lama (Gagal) | Nama yang Benar (8.3 Kapital) |
 | :--- | :--- |
-| `ILMN1.xmp` | `ILMN1.XMP` |
-| `MASAVISUAL1.xmp` | `MASAVIS1.XMP` |
+| `PRESETS1.xmp` | `PRESETS1.XMP` |
+| `LUTS1.xmp` | `LUTS1.XMP` |
 | `Bright Night.cube` | `BRIGHTNT.CUB` |
 | `floral frame.png` | `FLORAL1.PNG` |
 
-> Kalau aturan ini dilanggar, nama file tetap bisa muncul di daftar menu tapi gagal dibuka saat di-preview atau di-import (`SD LUT file missing` / `No such file or directory`). Di macOS (ExFAT), mengubah huruf kecil ke kapital saja (mis. `.xmp` → `.XMP`) perlu rename 2 tahap lewat nama sementara agar huruf kapital benar-benar tersimpan di SD Card.
+> Kalau penamaan ini tidak sesuai, maka nama file tetap bisa muncul di daftar menu tapi gagal dibuka saat di-preview atau di-import (`SD LUT file missing` / `No such file or directory`).
 
 ---
 
