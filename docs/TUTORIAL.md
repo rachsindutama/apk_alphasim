@@ -36,7 +36,16 @@ Aksi penting seperti hapus, pulihkan film, import dari SD, dan nyalakan/matikan 
 
 ## 3. Cara Tambah & Hapus Custom LUT (`.cube` / `.xmp`)
 
-1. Taruh file **`.cube`**, **`.cub`**, atau **`.xmp`** di folder **`/LUTS/`** (atau `/ALPHASIM/LUTS/`) pada SD Card.
+1. Taruh file **`.CUB`** (ubah dari `.cube`) atau **`.XMP`** di folder **`/LUTS/`** (atau `/ALPHASIM/LUTS/`) pada SD Card dengan format **8.3 HURUF KAPITAL**:
+   - Nama maksimal **8 karakter** (`A–Z`, `0–9`, `_`), tanpa spasi, tanpa `-`, dan seluruh nama + ekstensi **wajib huruf kapital**.
+
+   | Nama Lama (Gagal) | Nama yang Benar (8.3 Kapital) |
+   | :--- | :--- |
+   | `ILMN1.xmp` | `ILMN1.XMP` |
+   | `MASAVISUAL1.xmp` | `MASAVIS1.XMP` |
+   | `Bright Night.cube` | `BRIGHTNT.CUB` |
+
+   - Di macOS (ExFAT), jika hanya mengubah huruf kecil ke kapital (mis. `.xmp` → `.XMP`), lakukan rename 2 tahap lewat nama sementara agar nama kapital benar-benar tersimpan di kartu SD.
    - Kalau mau ubah `.xmp` jadi `.cube` di komputer terlebih dulu:
      ```bash
      python3 tools/xmp_to_cube.py path/ke/preset.xmp
@@ -59,6 +68,7 @@ Pengaturan bingkai hanya ada di menu kamera (tamu lewat web tidak bisa mengganti
 - File **PNG asli** dengan latar transparan (bukan `.jpg` yang di-rename jadi `.png`).
 - Disarankan rasio **3:2** (`1800×1200 px` agar cepat di Wi-Fi, atau `3000×2000 px`).
 - Ukuran maksimal **4 MB** per file, maksimal **32 file** tersimpan.
+- Nama file di SD Card wajib **8.3 HURUF KAPITAL** (maksimal 8 karakter `A–Z`/`0–9`/`_` + `.PNG`, tanpa spasi/`-`/huruf kecil, contoh: `FLORAL1.PNG`).
 - Hindari nama file yang diawali tanda titik (`.`).
 
 ### Langkah Pakai
@@ -92,6 +102,7 @@ Jika bingkai memiliki lubang transparan di tengah, foto di galeri web dan hasil 
 
 | Masalah | Solusi |
 | :--- | :--- |
+| **`SD LUT file missing` / `No such file or directory`** | Driver ExFAT kamera Sony menolak nama file di luar format **8.3 HURUF KAPITAL** (lebih dari 8 huruf, ada spasi/`-`, atau ekstensi huruf kecil `.xmp`/`.cube`/`.png`). Rename jadi maksimal 8 huruf kapital + `.XMP`/`.CUB`/`.PNG` (di macOS, gunakan rename 2 tahap lewat nama sementara jika hanya mengubah huruf besar/kecil). |
 | **`Bukan file PNG asli`** | File bukan PNG sebenarnya. Export ulang sebagai PNG transparan asli. |
 | **`Ukuran PNG > 4 MB`** | Kecilkan resolusi (mis. `1800×1200 px`) agar ukuran file di bawah 4 MB. |
 | **`None in /FRAMES/`** | Cek lokasi file di `/FRAMES/` atau `/ALPHASIM/FRAMES/` dan pastikan tidak diawali titik (`.`). |

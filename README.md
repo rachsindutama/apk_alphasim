@@ -69,14 +69,30 @@ Berjalan di kamera Sony dengan dukungan **PlayMemories Camera Apps (PMCA)** dan 
 
 ```text
 SDCARD/
-├── LUTS/                # File .cube / .cub / .xmp custom
-├── FRAMES/              # File bingkai PNG transparan
+├── LUTS/                # File .CUB / .XMP custom (wajib 8.3 kapital)
+├── FRAMES/              # File bingkai .PNG transparan (wajib 8.3 kapital)
 └── ALPHASIM/
     ├── DEV/             # Salinan foto dengan halation / grain
     ├── FRAMES/          # Folder alternatif bingkai PNG
     ├── SHOTS.TXT        # Catatan foto yang diambil
     └── LOG.TXT          # Log untuk cek masalah
 ```
+
+### Aturan Nama File di SD Card (Wajib 8.3 Huruf Kapital)
+
+Driver ExFAT bawaan kamera Sony (seperti A7II) hanya mau membuka file di SD Card yang memenuhi format **8.3 HURUF KAPITAL**:
+
+- Nama file maksimal **8 karakter** (`A–Z`, `0–9`, `_`), tanpa spasi, tanpa `-`, dan **tanpa huruf kecil**.
+- Ekstensi maksimal **3 huruf kapital**: **`.XMP`**, **`.CUB`** (ubah `.cube` → `.CUB`), atau **`.PNG`**.
+
+| Nama Lama (Gagal) | Nama yang Benar (8.3 Kapital) |
+| :--- | :--- |
+| `ILMN1.xmp` | `ILMN1.XMP` |
+| `MASAVISUAL1.xmp` | `MASAVIS1.XMP` |
+| `Bright Night.cube` | `BRIGHTNT.CUB` |
+| `floral frame.png` | `FLORAL1.PNG` |
+
+> Kalau aturan ini dilanggar, nama file tetap bisa muncul di daftar menu tapi gagal dibuka saat di-preview atau di-import (`SD LUT file missing` / `No such file or directory`). Di macOS (ExFAT), mengubah huruf kecil ke kapital saja (mis. `.xmp` → `.XMP`) perlu rename 2 tahap lewat nama sementara agar huruf kapital benar-benar tersimpan di SD Card.
 
 ---
 
