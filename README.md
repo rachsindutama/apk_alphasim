@@ -96,20 +96,56 @@ Driver ExFAT bawaan kamera Sony (seperti A7II) hanya mau membuka file di SD Card
 
 ---
 
+## Download & Install (Tanpa Build)
+
+Kalau hanya ingin langsung pakai di kamera (tidak perlu build sendiri):
+
+1. Unduh APK siap pakai:
+   - Dari repo ini: [`app/AlphaSim.apk`](app/AlphaSim.apk)
+   - Alternatif mirror: [Download AlphaSim.apk (Google Drive)](https://drive.google.com/file/d/1rLJBebkwjVg_shhvDtJTffzgRrgVVJgz/view?usp=sharing)
+2. Sambungkan kamera Sony ke PC/Mac lewat kabel USB (mode **MTP**).
+3. Install APK menggunakan **[Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE)** (`pmca-gui` atau `pmca-console`):
+   ```bash
+   pmca-console install -f AlphaSim.apk
+   ```
+4. Setelah selesai, buka **AlphaSim** dari menu *Application List* di kamera.
+
+---
+
 ## Build dari Source
 
-Butuh JDK 8+, Android SDK (`platforms/android-10` dan `build-tools/36.0.0`), dan jar stub OpenMemories (`SONY_STUBS`).
+Untuk developer yang ingin memodifikasi kode dan build APK sendiri (khusus macOS / Linux):
 
+### Kebutuhan
+- **JDK 8 atau lebih baru** (`javac` dan `keytool`).
+- **Android SDK** dengan dua komponen berikut:
+  - `platforms;android-10` *(Android 2.3.7 / API 10 — wajib untuk kamera Sony PMCA)*
+  - `build-tools;36.0.0` *(`aapt`, `d8`, `zipalign`, `apksigner`)*
+  ```bash
+  sdkmanager "platforms;android-10" "build-tools;36.0.0"
+  ```
+- **`sony-stubs.jar`** — jar stub compile-only untuk API `com.sony.scalar` dari [OpenMemories-Framework](https://github.com/ma1co/OpenMemories-Framework) (hanya dipakai saat compile, tidak masuk ke dalam APK).
+
+### Langkah Build
 ```bash
-export ANDROID_SDK_ROOT=/path/to/Android/sdk
-export SONY_STUBS=/path/to/sony-stubs.jar
+git clone https://github.com/rachsindutama/apk_alphasim.git
+cd apk_alphasim
+
+# Lokasi default Android SDK:
+# - macOS : $HOME/Library/Android/sdk
+# - Linux : $HOME/Android/Sdk
+export ANDROID_SDK_ROOT="$HOME/Library/Android/sdk"
+export SONY_STUBS="/path/ke/sony-stubs.jar"
+
 ./app/build.sh
 ```
 
-Hasil build ada di `app/AlphaSim.apk`.
-Atau kamu bisa langsung download aplikasinya dari sini:
-https://drive.google.com/file/d/1rLJBebkwjVg_shhvDtJTffzgRrgVVJgz/view?usp=sharing
+### Catatan Build
+- Hasil build tersimpan di [`app/AlphaSim.apk`](app/AlphaSim.apk) dan otomatis ditandatangani dengan **v1 JAR signature** (syarat Android 2.3.7 di kamera Sony).
+- File `app/debug.keystore` dibuat otomatis pada build pertama jika belum ada.
+- Jika memakai versi `build-tools` selain `36.0.0`, sesuaikan baris `BT=` di [`app/build.sh`](app/build.sh).
 
+---
 
 ## Dukungan & Traktir Kopi
 
