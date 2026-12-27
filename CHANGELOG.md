@@ -4,6 +4,10 @@ Semua perubahan penting pada proyek **alphasim** (`com.alphasim.app`) dicatat di
 
 ---
 
+## [1.17.1] — `versionCode 93` (2026-12-27)
+- **Antrean Shutter Berurutan (`pendingPhotoShot`) di `AlphaSimActivity.java`:**
+  - Saat shutter `S2` ditekan ketika video masih proses `SAVING` (`writingVideo`) atau transisi keluar mode movie, kamera **tidak lagi membuang jepretan** — perintah diantrekan secara berurutan: *simpan video selesai → pindah mode foto → otomatis langsung jepret*.
+
 ## [1.17.0] — `versionCode 92` (2026-12-27)
 - **Akurasi Warna `.xmp` & `.cube` LUT (`XmpParser.java`, `Decomposer.java`, `Cube.java`, `CustomLuts.java`):**
   - Rewrite **`XmpParser.java`** memakai pipeline warna Lightroom lengkap: *linear-light* Exposure/WB (dengan proteksi `WhiteBalance="As Shot"` agar Kelvin foto asli tidak merusak warna), Whites/Blacks/Highlights/Shadows, S-curve Contrast, kurva *Parametric* & *Fritsch-Carlson monotone cubic Hermite spline*, Camera Calibration, 8-band HSL / Grayscale Mixer, Vibrance/Saturation, dan Color Grading / Split Toning. Dievaluasi ke grid 3D (`17³` import / `12³` preview) lalu difit ke Sony ISP lewat `Decomposer`.

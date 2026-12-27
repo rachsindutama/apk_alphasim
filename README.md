@@ -14,7 +14,7 @@
 | Info | Detail |
 | :--- | :--- |
 | **Package** | `com.alphasim.app` |
-| **Versi** | `1.17.0` (`versionCode 92`) |
+| **Versi** | `1.17.1` (`versionCode 93`) |
 | **Target Kamera** | Sony A7II (diuji di firmware Android 2.3.7 / API 10) |
 | **APK Siap Pasang** | [`app/AlphaSim.apk`](app/AlphaSim.apk) |
 | **Dokumentasi** | [Tutorial Lengkap](docs/TUTORIAL.md) · [Riwayat Update (Changelog)](CHANGELOG.md) |
@@ -78,7 +78,11 @@ SDCARD/
 
 ---
 
-## Update Terbaru (`v1.17.0`)
+## Update Terbaru (`v1.17.1`)
+
+- **Antrean Shutter Berurutan (`pendingPhotoShot`):** tekan shutter `S2` saat video masih `SAVING` atau keluar mode movie tidak lagi membuang momen — kamera menyelesaikan simpan video, pindah ke mode foto, lalu **otomatis jepret**.
+
+**Sebelumnya (`v1.17.0`):**
 
 - **Akurasi Warna `.xmp` & `.cube` LUT:** rewrite `XmpParser` (pipeline Lightroom lengkap + kurva *monotone cubic spline* + proteksi `As Shot` WB), `Decomposer` *photo-weighted* dengan *anchor* netral, perbaikan parser `Cube` (`DOMAIN_MIN/MAX`, tab, subsampling `64³`), dan reset ISP netral (`applyNeutralIspBase()`). *(Import ulang LUT/XMP custom lama agar memakai hasil kalkulasi baru.)*
 - **Video Lebih Cepat Masuk Galeri:** langsung keluar mode movie saat write selesai, trigger `AvindexStore.Files.waitAndUpdateDatabase` + `loadMedia`, percepat `LIST_CACHE_MS` (`1.5s`), dan tambah *silent auto-refresh* web gallery tiap `5s`.

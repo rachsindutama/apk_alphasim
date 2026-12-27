@@ -352,6 +352,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private boolean recording;
     private volatile boolean writingVideo;
     private volatile boolean pendingReturnToPhoto;
+    private volatile boolean pendingPhotoShot;
     private Runnable pendingBackToPhotos;
     private boolean startWhenReady;
     private int recTime = -1;
@@ -534,6 +535,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         movieMode = false;
         writingVideo = false;
         pendingReturnToPhoto = false;
+        pendingPhotoShot = false;
         pendingMenuFilm = false;
         pendingLutPick = false;
         takingPicture = false;
@@ -560,7 +562,24 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         handler.removeCallbacks(poll);
         handler.postDelayed(poll, 4000);
         resetIdleTimer();
+        if (!movieMode && pendingPhotoShot) {
+            pendingPhotoShot = false;
+            handler.removeCallbacks(fireQueuedShotRunnable);
+            handler.postDelayed(fireQueuedShotRunnable, 80L);
+        }
     }
+
+    private final Runnable fireQueuedShotRunnable = new Runnable() {
+        public void run() {
+            if (pausing || playback || camera == null || movieMode || recording || writingVideo || takingPicture) {
+                return;
+            }
+            if (qrOpen) closeQrPopup();
+            if (isConfirmActive()) clearPendingConfirm();
+            if (menuOpen) closeMenu();
+            shoot();
+        }
+    };
 
     private boolean openCamera() {
         try {
@@ -793,11 +812,13 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                             log("recorder error " + code);
                             showMessage("Video error " + code);
                             handler.removeCallbacks(startRecording);
+                            handler.removeCallbacks(fireQueuedShotRunnable);
                             cancelPendingBackToPhotos();
                             recording = false;
                             writingVideo = false;
                             startWhenReady = false;
                             pendingReturnToPhoto = false;
+                            pendingPhotoShot = false;
                             refreshFilmBar();
                             if (movieMode) switchMode(false);
                         }
@@ -858,6 +879,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             showMessage("Wait for saving to finish");
             return;
         }
+        pendingPhotoShot = false;
+        handler.removeCallbacks(fireQueuedShotRunnable);
         if (!movieMode) {
             showMessage("Switching to video...");
             switchMode(true);
@@ -4260,6 +4283,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     // ---------------- playback ----------------
 
     private void openPlayback() {
+        pendingPhotoShot = false;
+        handler.removeCallbacks(fireQueuedShotRunnable);
         if (movieMode) switchMode(false);
         if (takingPicture) {
             showMessage("Wait for the photo to finish saving");
@@ -4838,12 +4863,28 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 return true;
             }
             if (writingVideo) {
-                showMessage("Wait for video to finish saving");
+                pendingPhotoShot = true;
+                pendingReturnToPhoto = true;
+                if (qrOpen) closeQrPopup();
+                if (isConfirmActive()) clearPendingConfirm();
+                if (menuOpen) closeMenu();
+                showMessage("Saving video -> jepret...");
+                if (hudDimmed) handler.post(wakeHudRunnable);
+                else resetIdleTimerQuiet();
                 return true;
             }
             if (movieMode) {
+                handler.removeCallbacks(startRecording);
+                cancelPendingBackToPhotos();
+                startWhenReady = false;
+                pendingReturnToPhoto = false;
+                pendingPhotoShot = true;
+                if (qrOpen) closeQrPopup();
+                if (isConfirmActive()) clearPendingConfirm();
+                if (menuOpen) closeMenu();
                 switchMode(false);
-                showMessage("Photo mode");
+                if (hudDimmed) handler.post(wakeHudRunnable);
+                else resetIdleTimerQuiet();
                 return true;
             }
             shutterHeld = true;
@@ -5142,6 +5183,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     }
 
     private void exitApp() {
+        pendingPhotoShot = false;
+        handler.removeCallbacks(fireQueuedShotRunnable);
         if (recording || writingVideo) {
             showMessage(recording ? "Stop recording first (MOVIE)" : "Wait for the video to finish saving");
             return;
