@@ -980,7 +980,7 @@ public class CameraFileServer {
                     + "<div class='lb-acts'><button class='dl' id='lbd' onclick='dlCur()'>Unduh</button>"
                     + "<button class='cls' onclick='cls()'>Tutup</button></div></div></div>"
                     + "<script>"
-                    + "var items=[],filtered=[],cur=0,flt='all',limit=24,PAGE=24,q=[],inflight=0,qGen=0,activeFrame='none',frameMeta=null,lastSig='';"
+                    + "var items=[],filtered=[],cur=0,flt='all',limit=24,PAGE=24,q=[],inflight=0,qGen=0,activeFrame='none',frameMeta=null;"
                     + "function fmt(n){if(n<1024)return n+' B';if(n<1048576)return(n/1024).toFixed(0)+' KB';return(n/1048576).toFixed(1)+' MB';}"
                     + "function fUrl(){return activeFrame.indexOf('custom:')===0?'/frame?f='+encodeURIComponent(activeFrame.slice(7)):'';}"
                     + "function analyzeFrameImg(im){"
@@ -1070,14 +1070,10 @@ public class CameraFileServer {
                     + "im.onerror=function(){location.href='/file?p='+enc+'&dl=1';};im.src='/file?p='+enc;}"
                     + "document.addEventListener('keydown',function(e){if(document.getElementById('lb').className!=='on')return;"
                     + "if(e.key==='Escape')cls();else if(e.key==='ArrowLeft')step(-1);else if(e.key==='ArrowRight')step(1);});"
-                    + "function listSig(arr,fr){return(arr?arr.length:0)+'|'+(arr&&arr[0]?arr[0].p+':'+arr[0].s+':'+arr[0].t:'')+'|'+fr;}"
                     + "function load(fresh){document.getElementById('cnt').textContent='Memuat...';"
                     + "var pCfg=fetch('/api/config').then(function(r){return r.json();}).then(function(c){activeFrame=(c&&c.frame)?c.frame:'none';}).catch(function(){activeFrame='none';});"
                     + "var pList=fetch(fresh?'/api/list?fresh=1':'/api/list').then(function(r){return r.json();}).then(function(d){items=d||[];});"
-                    + "Promise.all([pCfg,pList]).then(function(){lastSig=listSig(items,activeFrame);syncFrameMeta(function(){draw();if(document.getElementById('lb').className==='on')op(cur);});});}"
-                    + "setInterval(function(){if(document.hidden||document.getElementById('lb').className==='on')return;"
-                    + "fetch('/api/list').then(function(r){return r.json();}).then(function(d){var arr=d||[],sig=listSig(arr,activeFrame);"
-                    + "if(sig!==lastSig){items=arr;lastSig=sig;draw();}}).catch(function(){});},5000);"
+                    + "Promise.all([pCfg,pList]).then(function(){syncFrameMeta(function(){draw();if(document.getElementById('lb').className==='on')op(cur);});});}"
                     + "load(0);</script></body></html>";
 
     private static final byte[] INDEX_HTML_BYTES = utf8(INDEX_HTML);

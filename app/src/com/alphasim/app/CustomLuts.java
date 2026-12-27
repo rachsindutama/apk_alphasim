@@ -87,23 +87,13 @@ public class CustomLuts {
         if (isXmpFile(f)) {
             ok = importXmpToStore(f, store, listener);
         } else {
-            // Always decompose from source .cube so stale unversioned SD .BIN caches can never poison results
+            // Always decompose fresh with photo-weighted ALS (skip stale unweighted SD .BIN cache)
             ok = convertCubeToStore(f, 1, 1, store, listener, false, false);
         }
         if (ok && listener != null) {
             listener.onProgress(store.loadSaved());
         }
         return ok;
-    }
-
-    /**
-     * Converts a LutParams object into a FilmLibrary.Look instance.
-     */
-    public static FilmLibrary.Look paramsToLook(LutParams p) {
-        FilmLibrary.Look lk = new FilmLibrary.Look();
-        System.arraycopy(p.gamma, 0, lk.gamma, 0, 1024);
-        System.arraycopy(p.matrix, 0, lk.matrix, 0, 9);
-        return lk;
     }
 
     /**
@@ -122,13 +112,16 @@ public class CustomLuts {
         if (!existsFile(f)) throw new IOException("SD LUT file missing");
         if (genCounter != null && genCounter.get() != expectedGen) return null;
         if (isXmpFile(f)) {
-            return XmpParser.previewCached(f, genCounter, expectedGen);
+            return XmpParser.loadCached(f);
         }
         Cube cube = Cube.load(f);
         if (genCounter != null && genCounter.get() != expectedGen) return null;
         LutParams p = Decomposer.decomposeFast(cube, genCounter, expectedGen);
         if (p == null) return null;
-        return paramsToLook(p);
+        FilmLibrary.Look lk = new FilmLibrary.Look();
+        System.arraycopy(p.gamma, 0, lk.gamma, 0, 1024);
+        System.arraycopy(p.matrix, 0, lk.matrix, 0, 9);
+        return lk;
     }
 
     private boolean importXmpToStore(File f, InternalLuts store, Listener listener) {
@@ -179,7 +172,9 @@ public class CustomLuts {
                     return true;
                 }
             }
-            FilmLibrary.Look lk = paramsToLook(p);
+            FilmLibrary.Look lk = new FilmLibrary.Look();
+            System.arraycopy(p.gamma, 0, lk.gamma, 0, 1024);
+            System.arraycopy(p.matrix, 0, lk.matrix, 0, 9);
             store.saveFromLook(id, label, "Custom", (float) errVal, lk);
             return true;
         } catch (Throwable t) {
@@ -224,7 +219,7 @@ public class CustomLuts {
             listener.onLog("Syncing " + dir.getAbsolutePath() + ": " + items.size() + " SD presets (internal=" + saved.size() + ")");
         }
 
-        // Phase 1: Sync .XMP presets directly from source (SD stays strictly read-only, never reuse stale .BIN)
+        // Phase 1: Sync .XMP presets immediately; queue .cube/.cub for fresh photo-weighted decomposition (SD stays read-only)
         List<File> toConvert = new ArrayList<File>();
         boolean updated = false;
         for (File f : items) {

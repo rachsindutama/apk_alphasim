@@ -15,16 +15,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class Decomposer {
     private static final int KNOTS = LutParams.KNOTS;
     private static final int GRID = 18;
-    private static final int ITERS = 24;
+    private static final int ITERS = 20;
     private static final int FAST_GRID = 12;
-    private static final int FAST_ITERS = 12;
+    private static final int FAST_ITERS = 10;
 
     public static LutParams decompose(Cube cube) {
-        return decomposeInternal(cube, GRID, ITERS, true, null, 0);
-    }
-
-    /** Photo-weighted decomposition prioritizing neutrals, skin tones, sky, and foliage. */
-    public static LutParams decomposePhotoWeighted(Cube cube) {
         return decomposeInternal(cube, GRID, ITERS, true, null, 0);
     }
 
@@ -37,7 +32,6 @@ public class Decomposer {
             AtomicInteger genCounter, int expectedGen) {
         if (genCounter != null && genCounter.get() != expectedGen) return null;
         int n = grid * grid * grid;
-        // 采样网格
         float[] X = new float[n * 3];
         int p = 0;
         float denom = (float) (grid - 1);
@@ -54,7 +48,18 @@ public class Decomposer {
         }
         float[] L = new float[n * 3];
         cube.sample(X, L);
+        return decomposeFromSamples(X, L, grid, iters, photoWeighted, genCounter, expectedGen);
+    }
+
+    /**
+     * Fits a tone curve + 3x3 colour matrix directly to sampled RGB pairs (X -> L).
+     * When photoWeighted is true, low-to-medium saturation colours (neutrals, skin, sky, foliage)
+     * are weighted heavily so Sony's curve+matrix model stays accurate on real photos.
+     */
+    public static LutParams decomposeFromSamples(float[] X, float[] L, int grid, int iters, boolean photoWeighted,
+            AtomicInteger genCounter, int expectedGen) {
         if (genCounter != null && genCounter.get() != expectedGen) return null;
+        int n = X.length / 3;
 
         double[] g = neutralInit(X, L, grid);
         double[][] M = new double[3][3];
@@ -70,20 +75,16 @@ public class Decomposer {
 
         double[] wt = new double[n];
         for (int i = 0; i < n; i++) {
-            if (!photoWeighted) {
+            if (photoWeighted) {
+                double r = X[i * 3], gg = X[i * 3 + 1], b = X[i * 3 + 2];
+                double mx = Math.max(r, Math.max(gg, b));
+                double mn = Math.min(r, Math.min(gg, b));
+                double sat = mx - mn;
+                double t = sat / 0.4;
+                wt[i] = 0.05 + Math.exp(-(t * t));
+            } else {
                 wt[i] = 1.0;
-                continue;
             }
-            float xr = X[i * 3], xg = X[i * 3 + 1], xb = X[i * 3 + 2];
-            double mx = Math.max(xr, Math.max(xg, xb));
-            double mn = Math.min(xr, Math.min(xg, xb));
-            double sat = mx - mn;
-            double w = 0.05 + Math.exp(-(sat / 0.35) * (sat / 0.35));
-            if (sat < 0.06) {
-                // Anchor blacks, greys, and whites strongly so neutral balance doesn't drift to saturated hues
-                w *= 10.0;
-            }
-            wt[i] = w;
         }
 
         double[] newg = new double[KNOTS];
@@ -124,7 +125,6 @@ public class Decomposer {
                     continue;
                 }
                 for (int i = 0; i < n; i++) {
-                    // 其他通道的贡献: others_j = Σ_{c'≠c} M[j][c'] U_{ic'}
                     double o0 = 0, o1 = 0, o2 = 0;
                     for (int cc = 0; cc < 3; cc++) {
                         if (cc == c) continue;
@@ -133,8 +133,8 @@ public class Decomposer {
                         o1 += M[1][cc] * u;
                         o2 += M[2][cc] * u;
                     }
-                    double r0 = L[i * 3] - o0, r1 = L[i * 3 + 1] - o1, r2 = L[i * 3 + 2] - o2;
                     double wi = wt[i];
+                    double r0 = L[i * 3] - o0, r1 = L[i * 3 + 1] - o1, r2 = L[i * 3 + 2] - o2;
                     int k = knotIdx[i * 3 + c];
                     num[k] += (m0 * r0 + m1 * r1 + m2 * r2) * wi;
                     den[k] += m2sq * wi;
@@ -186,11 +186,15 @@ public class Decomposer {
             }
         }
 
-        // 量化 (clamped safely for Sony ISP fixed-point range)
+        // 量化 + 安全限幅（Sony ISP 定点范围）
         LutParams out = new LutParams();
+        int prevG = 0;
         for (int k = 0; k < KNOTS; k++) {
             int gv = (int) Math.round(g[k] * 1023);
-            out.gamma[k] = gv < 0 ? 0 : gv > 1023 ? 1023 : gv;
+            if (gv < prevG) gv = prevG;
+            else if (gv > 1023) gv = 1023;
+            out.gamma[k] = gv;
+            prevG = gv;
         }
         for (int j = 0; j < 3; j++) {
             for (int c = 0; c < 3; c++) {

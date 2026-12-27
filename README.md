@@ -14,7 +14,7 @@
 | Info | Detail |
 | :--- | :--- |
 | **Package** | `com.alphasim.app` |
-| **Versi** | `1.17.1` (`versionCode 93`) |
+| **Versi** | `1.17.0` (`versionCode 92`) |
 | **Target Kamera** | Sony A7II (diuji di firmware Android 2.3.7 / API 10) |
 | **APK Siap Pasang** | [`app/AlphaSim.apk`](app/AlphaSim.apk) |
 | **Dokumentasi** | [Tutorial Lengkap](docs/TUTORIAL.md) · [Riwayat Update (Changelog)](CHANGELOG.md) |
@@ -78,15 +78,11 @@ SDCARD/
 
 ---
 
-## Update Terbaru (`v1.17.1`)
+## Update Terbaru (`v1.17.0`)
 
-- **Antrean Shutter Berurutan (`pendingPhotoShot`):** tekan shutter `S2` saat video masih `SAVING` atau keluar mode movie tidak lagi membuang momen — kamera menyelesaikan simpan video, pindah ke mode foto, lalu **otomatis jepret**.
-
-**Sebelumnya (`v1.17.0`):**
-
-- **Akurasi Warna `.xmp` & `.cube` LUT:** rewrite `XmpParser` (pipeline Lightroom lengkap + kurva *monotone cubic spline* + proteksi `As Shot` WB), `Decomposer` *photo-weighted* dengan *anchor* netral, perbaikan parser `Cube` (`DOMAIN_MIN/MAX`, tab, subsampling `64³`), dan reset ISP netral (`applyNeutralIspBase()`). *(Import ulang LUT/XMP custom lama agar memakai hasil kalkulasi baru.)*
-- **Video Lebih Cepat Masuk Galeri:** langsung keluar mode movie saat write selesai, trigger `AvindexStore.Files.waitAndUpdateDatabase` + `loadMedia`, percepat `LIST_CACHE_MS` (`1.5s`), dan tambah *silent auto-refresh* web gallery tiap `5s`.
-- **Fix Bug Recorder & Lifecycle:** guard `S2` saat `writingVideo`, recovery otomatis saat error recorder, dan commit pilihan tertunda di `onPause()`.
+- **Akurasi Warna `.xmp` & `.cube`:** `XmpParser` ditulis ulang dengan *cubic spline*, Color Grading, Camera Calibration, HSL 8-band akurat, dukungan `<crs:Look>`, *photo-weighted ALS decomposition*, dukungan `DOMAIN_MIN`/`DOMAIN_MAX` `.cube`, dan reset baseline `PictureEffect`/`ColorMode`.
+- **Video Cepat Masuk Galeri:** langsung finalisasi setelah `OnStreamWriteListener.onCompleted()` + `AvindexStore.Files.waitAndUpdateDatabase(...)`, serta `LIST_CACHE_MS` web server dipercepat ke `1.5s`.
+- **Perbaikan Bug:** proteksi `writingVideo` pada `S2`/`PLAY`, debounce `recordShot`, commit pilihan menu saat `onPause()`, auto-reset `bypassLook` saat ganti film/preview, dan guard clip lebar `MenuView`.
 
 **Sebelumnya (`v1.16.8`):**
 

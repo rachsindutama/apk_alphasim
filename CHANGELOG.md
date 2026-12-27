@@ -4,25 +4,22 @@ Semua perubahan penting pada proyek **alphasim** (`com.alphasim.app`) dicatat di
 
 ---
 
-## [1.17.1] — `versionCode 93` (2026-12-27)
-- **Antrean Shutter Berurutan (`pendingPhotoShot`) di `AlphaSimActivity.java`:**
-  - Saat shutter `S2` ditekan ketika video masih proses `SAVING` (`writingVideo`) atau transisi keluar mode movie, kamera **tidak lagi membuang jepretan** — perintah diantrekan secara berurutan: *simpan video selesai → pindah mode foto → otomatis langsung jepret*.
-
 ## [1.17.0] — `versionCode 92` (2026-12-27)
-- **Akurasi Warna `.xmp` & `.cube` LUT (`XmpParser.java`, `Decomposer.java`, `Cube.java`, `CustomLuts.java`):**
-  - Rewrite **`XmpParser.java`** memakai pipeline warna Lightroom lengkap: *linear-light* Exposure/WB (dengan proteksi `WhiteBalance="As Shot"` agar Kelvin foto asli tidak merusak warna), Whites/Blacks/Highlights/Shadows, S-curve Contrast, kurva *Parametric* & *Fritsch-Carlson monotone cubic Hermite spline*, Camera Calibration, 8-band HSL / Grayscale Mixer, Vibrance/Saturation, dan Color Grading / Split Toning. Dievaluasi ke grid 3D (`17³` import / `12³` preview) lalu difit ke Sony ISP lewat `Decomposer`.
-  - Pulihkan **`Decomposer` *photo-weighted*** (prioritas netral, kulit, langit, dan daun + *anchor* sumbu netral `sat < 0.06` sebesar `2.5×`) dan *clamp* aman matriks/gamma.
-  - Perbaiki **`Cube.java`**: hapus komentar inline `#`, dukung delimiter tab (`LUT_3D_SIZE\t33`), baca `DOMAIN_MIN`/`DOMAIN_MAX`, subsampling merata untuk LUT `64³`/`65³`, dan *clamp* `[0, 1]`.
-  - Hapus penggunaan ulang `.BIN` lama dari SD `LUTCACHE` di **`CustomLuts.java`** agar cache lama tidak meracuni import/preview dan SD tetap 100% *read-only*.
-  - Tambahkan **`applyNeutralIspBase()`** (`PICTURE_EFFECT_OFF`, `COLOR_MODE_STANDARD`, `contrast=0`, `saturation=0`) di `startShooting()` dan setelah `applyModeDial()` agar Creative Style / Picture Effect kamera tidak menimpa warna LUT/XMP.
-- **Perbaikan Delay Video Masuk Galeri & Bug Recorder (`AlphaSimActivity.java`, `CameraFileServer.java`):**
-  - Kembali ke mode foto seketika saat `onStreamWriteListener.onCompleted()` selesai (tidak lagi menunggu polling 500ms) dengan *grace* singkat 500ms & batas aman 15s (bukan 30s).
-  - Panggil `AvindexStore.Files.waitAndUpdateDatabase(...)` + `AvindexStore.loadMedia(...)` (`MP4`/`AVCHD`/`XAVC`) di background setelah rekaman selesai agar video langsung terindeks di galeri native.
-  - Percepat refresh foto di `onShutter` (`3000ms → 1200ms` + invalidasi cache server di `1000ms`), turunkan `LIST_CACHE_MS` ke `1500ms`, dan tambahkan *silent auto-refresh* tiap `5s` di web gallery (hanya redraw saat daftar berubah).
-- **Perbaikan Bug Lainnya (`AlphaSimActivity.java`):**
-  - Cegah tombol shutter `S2` mengganggu proses `writingVideo` (menghindari file video korup).
-  - Reset state `writingVideo`/`startWhenReady`/`pendingReturnToPhoto` dan kembali ke mode foto otomatis saat `MediaRecorder.OnErrorListener` terjadi.
-  - Commit pilihan film/LUT tertunda & batalkan preview SD di `onPause()`.
+- **Perbaikan Akurasi Warna `.xmp` & `.cube` (`XmpParser.java`, `Decomposer.java`, `Cube.java`, `CustomLuts.java`):**
+  - Tulis ulang `XmpParser.java` agar identik dengan pipeline warna Lightroom (`tools/xmp_to_cube.py`): kurva **Fritsch-Carlson monotone cubic Hermite spline** (bukan linear), Exposure & WB di *linear-light*, Whites/Blacks/Highlights/Shadows, Contrast, Parametric curve, **Camera Calibration** (`ShadowTint`, `Red/Green/Blue Hue & Sat`), **8-band HSL / GrayMixer**, Vibrance/Saturation, **Color Grading / Split Toning**, dan pembacaan slider di dalam `<crs:Look>` → `<crs:Parameters>`.
+  - Sample hasil transformasi `.xmp` ke grid `12³` lalu dekomposisi dengan **photo-weighted ALS** (`Decomposer.decomposeFromSamples`) — memperbaiki bug warna abu-abu berubah merah/melenceng pada versi lama.
+  - Upgrade `Decomposer.java` ke *photo-weighted fitting* (memprioritaskan warna netral, kulit, langit, daun) + batas *monotonic* & *clamp* aman untuk Sony ISP.
+  - Perbaiki `Cube.java`: dukung `DOMAIN_MIN` / `DOMAIN_MAX`, pemisah tab pada `LUT_3D_SIZE`, dan *subsampling* merata untuk LUT 64/65-pt.
+  - `CustomLuts.java` selalu menghitung ulang `.cube` (tidak memakai cache `.BIN` lama yang tidak akurat) dan menjaga SD tetap *read-only*.
+  - `AlphaSimActivity.resetCameraColorBaseline()`: otomatis reset `PictureEffect` → `off` dan `ColorMode` → `standard` saat kamera dibuka agar tidak terjadi *double grading*.
+- **Perbaikan Delay Video Masuk Galeri (`AlphaSimActivity.java`, `CameraFileServer.java`):**
+  - Langsung kembali ke mode foto begitu `OnStreamWriteListener.onCompleted()` selesai (tanpa tunggu timer 500 ms) dan jalankan `AvindexStore.Files.waitAndUpdateDatabase(...)` di background tepat setelah `releaseRecorder()` selesai menutup file video.
+  - Percepat `LIST_CACHE_MS` di `CameraFileServer` (`3000 ms` → `1500 ms`) dan tampilkan status `SAVING` segera saat `writingVideo = true`.
+- **Perbaikan Bug Lainnya:**
+  - Cegah tombol `S2` / `PLAY` memutus penulisan video saat `writingVideo = true`, reset `writingVideo` saat `OnErrorListener`, dan batalkan `returnToPhotoRunnable` di `closeCamera()`.
+  - Debounce `onShutter()` → `recordShotRunnable` (`1500 ms`) agar burst tidak menumpuk thread log.
+  - `onPause()` menyimpan pilihan film/LUT tertunda (`commitPendingMenuFilm` / `commitPendingLutPick`), dan `selectFilm()` / SD preview otomatis mematikan `bypassLook`.
+  - Guard `MenuView.onDraw()` jika lebar awal sempat `0` saat `updateState()`.
 
 ## [1.16.8] — `versionCode 91` (2026-12-26)
 - Mengubah nama tampilan aplikasi, judul web gallery, dan file APK menjadi **`AlphaSim`** (`app/AlphaSim.apk`). Package `com.alphasim.app`, preferences `alphasim`, dan folder SD `ALPHASIM/` tetap sama agar data kamera tetap aman saat upgrade.

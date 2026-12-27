@@ -228,6 +228,13 @@ public class MenuView extends View {
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
+        if (lastClipW != w) {
+            for (int i = 0; i < MAX_ROWS; i++) {
+                clippedValues[i] = clipValueForRow(i, w);
+            }
+            clippedFooter = clipRight(footerPaint, footerHint, w - padX * 2);
+            lastClipW = w;
+        }
 
         // 1. Solid opaque background (no alpha blend!)
         fillPaint.setColor(COL_PANEL_BG);
