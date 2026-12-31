@@ -28,7 +28,7 @@ Tekan **`Fn`** untuk membuka menu. Pakai **Roda Atas 1 / 2** atau **`◄ / ►`*
 | **`COLOR`** | WB, Kelvin, D-Range, Framing guide | White balance, suhu Kelvin, DRO, dan garis bantu komposisi (`3x3`, `16:9`, `4:5`, `2.35:1`). |
 | **`EFFECTS`** | Halation, Grain, Copy size, RAW format | Efek halation & grain di salinan foto (`ALPHASIM/DEV/`), ukuran salinan, dan format RAW. |
 | **`FRAMES`** | Saved Frame, Add Frame SD, Delete Frame | Tambah, pilih, atau hapus bingkai PNG custom di memori internal kamera. |
-| **`SERVER`** | File Server, Mode, Wi-Fi SSID, Password, Web URL | Nyalakan/matikan file server (Hotspot AP / Wi-Fi LAN), lihat info Wi-Fi, dan buka QR code URL. |
+| **`SERVER`** | File Server, Mode, Auto Sync, Batt Guard, QR & Info | Nyalakan/matikan server (Hotspot AP / Wi-Fi LAN), Auto-Sync JPG + *Instant Review*, jeda otomatis baterai `< 15%`, dan Dual QR (`Wi-Fi` & `Web URL`). |
 
 Aksi penting seperti hapus, pulihkan film, import dari SD, dan nyalakan/matikan server akan memunculkan konfirmasi **`Tidak | Ya`**. Pilih dengan `◄ / ►`, lalu tekan **`Centre` (`ENTER`)**.
 
@@ -82,17 +82,28 @@ Jika bingkai memiliki lubang transparan di tengah, foto di galeri web dan hasil 
 
 ---
 
-## 5. Cara Pakai Wi-Fi File Server (`SERVER`)
+## 5. Cara Pakai Wi-Fi File Server & Direct Transfer (`SERVER`)
 
 1. Kalau mau pakai bingkai, pilih dulu di tab **`FRAMES` → `Saved Frame`**.
 2. Buka **`Fn`** → tab **`SERVER`**.
 3. Pilih **`Mode`**:
    - **`Hotspot (AP)`** — kamera membuat Wi-Fi sendiri.
    - **`Wi-Fi LAN`** — kamera ikut Wi-Fi yang sudah tersimpan di menu Sony.
-4. Sorot **`File Server`** → tekan **`◄ / ►`** atau **`Centre`** → pilih **`Ya`**.
-5. Setelah aktif, **Wi-Fi SSID**, **Password**, dan **Web URL** tampil di tab `SERVER`.
-6. Sorot **`Web URL`** lalu tekan **`Centre`** untuk menampilkan **QR Code** yang bisa di-scan dari HP.
-7. Tamu bisa melihat dan mengunduh foto (`JPG`), `RAW` (`ARW`), dan video (`MP4`). Jika bingkai sedang aktif, tombol **`Unduh`** otomatis menggabungkan foto dengan bingkai.
+4. Atur **`Auto Sync`** (`Auto (JPG)` agar foto JPG kualitas penuh langsung muncul otomatis di HP/tablet/laptop; file `RAW`/`Video` tetap bisa diunduh manual) dan **`Batt Guard`** (default `Off`; ubah ke `On (<15%)` jika ingin jeda otomatis saat baterai rendah).
+5. Sorot **`File Server`** → tekan **`◄ / ►`** atau **`Centre`** → pilih **`Ya`**.
+6. Setelah aktif, sorot **`QR & Info`** lalu tekan **`Centre`** untuk membuka **QR Code** — geser **`◄ / ►`** antara **Wi-Fi Auto-Join** (khusus mode Hotspot), **Galeri Tamu (`http://<ip>:8080`)**, dan **Live View (`http://<ip>:8080/live`)**.
+7. Di halaman **Galeri Tamu (`/`)** *(khusus melihat & unduh foto/video — bersih tanpa tombol Live View, Auto-Preview, maupun Auto-Simpan)*:
+   - Tamu dapat memfilter `Semua | Foto | RAW | Video` dan mengunduh foto/video (otomatis digabung bingkai PNG jika aktif di kamera).
+   - **Link Live View terpisah:** buka **`http://<ip>:8080/live`** (atau scan QR slide **Live View** dari kamera) untuk halaman monitor *on-demand* lengkap dengan **`Jeda`**, overlay **`Bingkai`**, dan **`Layar Penuh`**.
+8. **Aplikasi Android Pendamping — [`mobile/AlphaSimReceiver.apk`](../mobile/AlphaSimReceiver.apk) (`v1.4.1`):**
+   - **4 sub-tab rapi:** **`LIVE`** (Live View foto & **video/rekaman** *zero-buffer* **`/live/stream`** auto-resume pasca shutter/record + indikator **FPS/KB/`REC`** + **ketuk objek untuk `AI Track` (real-time tracking + `AF-C`)** atau ganti ke **`Spot AF`** + tombol **`Reset AF`** + **Shutter `JEPRET`**, **`REC ●`**, & **Timer `0s/2s/5s/10s`**), **`SYNC`** (toggle **`Auto-Save ON/OFF`**, tombol simpan manual, preview terbaru), **`SETUP`** (IP kamera + **`Pilih Lokasi...`** bebas di Internal/SD Card/OTG via file picker Android + **sub-folder opsional** + preset tanggal + **`Reset Pictures/`**), dan **`LOG`**.
+   - Auto-save `.JPG` full-res langsung ke **folder pilihan HP** tanpa blokir browser dan tanpa ZIP.
+   - **Route API kamera (terpisah jelas):** `/` (galeri tamu), `/live` & `/live/stream` (Live View), `/live/frame` (frame tunggal), `/api/camera/track?x=0..1&y=0..1&start=0|1` (AI Focus Track), `/api/camera/focus?x=0..1&y=0..1` & `/api/camera/focus/cancel` (Spot AF), `/api/camera/shoot` (Shutter), `/api/camera/record` (Start/Stop Video), `/api/sync/feed` (Auto-Sync JPG).
+9. Untuk *watch folder* di laptop (Lightroom Auto Import / Capture One Hot Folder):
+   ```bash
+   python3 tools/alphasim_sync.py --host 192.168.122.1 --out ./alphasim_sync
+   ```
+   Tambahkan `--all` jika ingin ikut mengunduh seluruh JPG yang sudah ada di kartu SD.
 
 > Server ini hanya baca (*read-only*). File `.cube`, `.xmp`, dan file sistem tidak bisa diakses dari web. Pada mode Hotspot, nama SSID, password, dan IP mengikuti pengaturan sistem kamera Sony.
 

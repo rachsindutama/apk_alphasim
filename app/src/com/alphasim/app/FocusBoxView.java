@@ -361,8 +361,9 @@ public class FocusBoxView extends View {
             c.drawLine(rcx, rcy - arm, rcx, rcy + arm, softPaint);
         }
 
-        // Draw locked PDAF/CDAF squares reported by Sony AutoFocusDoneListener when locked.
-        if (afLocked && lockedIndices != null && lockedIndices.length > 0) {
+        // Draw locked PDAF/CDAF squares reported by Sony AutoFocusDoneListener when locked
+        // (skip when a manual Flex Spot point is active so the green box stays fixed on spotX/spotY).
+        if (afLocked && (!isFlexSpot || !hasManualSpot) && lockedIndices != null && lockedIndices.length > 0) {
             boolean drewLocked = false;
             for (int i = 0; i < lockedIndices.length; i++) {
                 Rect r = findRectForIndex(lockedIndices[i]);

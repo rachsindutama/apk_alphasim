@@ -20,6 +20,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.AbsoluteSizeSpan;
@@ -58,8 +59,10 @@ import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -103,6 +106,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private ImageView qrImage;
     private Bitmap qrBitmap;
     private boolean qrOpen;
+    private int qrPage;
     private final String[] menuRowLabelsBuf = new String[MENU_WINDOW];
     private final String[] menuRowValsBuf = new String[MENU_WINDOW];
     private final int[] menuRowColorsBuf = new int[MENU_WINDOW];
@@ -147,13 +151,13 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             "WB", "Kelvin", "Drive mode", "Focus mode", "Focus area", "Lock-on AF", "Metering",
             "Framing guide", "D-Range", "Halation", "Grain", "Copy size", "RAW format",
             "Saved Frame", "Add Frame SD", "Delete Frame",
-            "File Server", "Mode", "Wi-Fi SSID", "Password", "Web URL"};
+            "File Server", "Mode", "Auto Sync", "Batt Guard", "QR & Info"};
     private static final int ROW_BRAND = 0, ROW_FILM = 1, ROW_FAV = 2, ROW_FAV_FILTER = 3, ROW_STRENGTH = 4,
             ROW_LUT_PICK = 5, ROW_LUT_IMPORT = 6, ROW_LUT_DELETE = 7, ROW_BRAND_DELETE = 8, ROW_BUILTIN_RESTORE = 9,
             ROW_WB = 10, ROW_KELVIN = 11, ROW_DRIVE = 12, ROW_FMODE = 13, ROW_FAREA = 14, ROW_TRACKING = 15, ROW_METER = 16,
             ROW_GUIDE = 17, ROW_DRO = 18, ROW_HALATION = 19, ROW_GRAIN = 20, ROW_SIZE = 21, ROW_RAW = 22,
             ROW_FRAME_PICK = 23, ROW_FRAME_IMPORT = 24, ROW_FRAME_DELETE = 25,
-            ROW_SRV_TOGGLE = 26, ROW_SRV_MODE = 27, ROW_SRV_SSID = 28, ROW_SRV_PASS = 29, ROW_SRV_URL = 30;
+            ROW_SRV_TOGGLE = 26, ROW_SRV_MODE = 27, ROW_SRV_SYNC = 28, ROW_SRV_BATT_GUARD = 29, ROW_SRV_QR = 30;
     private static final String[] TAB_NAMES = {"FILM", "MY LUTS", "CAMERA", "COLOR", "EFFECTS", "FRAMES", "SERVER"};
     private static final int[][] TAB_ROWS = {
             {ROW_BRAND, ROW_FILM, ROW_STRENGTH, ROW_FAV, ROW_FAV_FILTER},
@@ -162,7 +166,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             {ROW_WB, ROW_KELVIN, ROW_DRO, ROW_GUIDE},
             {ROW_HALATION, ROW_GRAIN, ROW_SIZE, ROW_RAW},
             {ROW_FRAME_PICK, ROW_FRAME_IMPORT, ROW_FRAME_DELETE},
-            {ROW_SRV_TOGGLE, ROW_SRV_MODE, ROW_SRV_SSID, ROW_SRV_PASS, ROW_SRV_URL}
+            {ROW_SRV_TOGGLE, ROW_SRV_MODE, ROW_SRV_SYNC, ROW_SRV_BATT_GUARD, ROW_SRV_QR}
     };
     private InternalFrames internalFrames;
     private String webFrameId = "none";
@@ -171,13 +175,23 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private int sdFrameImportIdx = 0;
     private CameraWifiHelper wifiHelper;
     private CameraFileServer fileServer;
+    private CameraLiveView liveView;
     private int serverMode = CameraWifiHelper.MODE_OFF;
     private int serverPreferredMode = CameraWifiHelper.MODE_HOTSPOT;
+    private boolean serverAutoSync = true;
+    private boolean serverBatteryGuard = false;
     private boolean serverWifiReady;
+    private volatile boolean serverTxActive;
+    private volatile boolean serverTxPausedShoot;
+    private volatile boolean serverTxPausedBatt;
+    private String lastServerBadgeText = "";
+    private int lastServerBadgeColor = 0;
     private String serverStatus = "Stopped";
     private String serverSsid = "-";
     private String serverPass = "-";
     private String serverIp = "";
+    private final Set<String> knownJpegPaths = new HashSet<String>();
+    private boolean knownJpegsSeeded;
     private InternalLuts internalLuts;
     private int manageLutIdx;
     private final List<File> sdLutFiles = new ArrayList<File>();
@@ -304,6 +318,29 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private int savedSelfTimer = -1, savedSpotX = 0, savedSpotY = 0;
     private boolean hasSavedSpot;
     private boolean afLocked;
+    private volatile boolean afWorking;
+    private volatile String lastTrackErr = "";
+    private int lastAfAnchorX, lastAfAnchorY;
+    private long lastAfReengageMs;
+    private final Object touchAfLock = new Object();
+    private volatile int touchAfGen;
+    private boolean touchAfArmed;
+    private boolean touchAfSawWorking;
+    private boolean touchAfDone;
+    private boolean touchAfLockedResult;
+    private int touchAfLastStatus = -1;
+    private volatile boolean aiTrackActive = false;
+    private final Runnable touchAfStopCRunnable = new Runnable() {
+        public void run() {
+            if (!s1Held && !takingPicture && !manualFocusHold && camera != null
+                    && CameraEx.ParametersModifier.AUTO_FOCUS_MODE_AF_C.equals(afMode)) {
+                try {
+                    camera.getNormalCamera().cancelAutoFocus();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    };
     private boolean trackingSupported;
     private boolean trackingAreaSupported;
     private boolean trackingEnabled, savedTrackingEnabled, hasSavedTracking;
@@ -450,7 +487,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
 
                     public void onDone(final String source, final File result, final long millis) {
                         cacheDevFile(result);
-                        if (fileServer != null) fileServer.invalidateMediaCache();
+                        if (fileServer != null) fileServer.notifyNewJpeg(result, true);
                         runOnUiThread(new Runnable() {
                             public void run() {
                                 log("developed " + source + " -> " + result.getName() + " in " + millis + " ms: " + developer.lastTiming + " (" + developer.memNote + ")");
@@ -461,6 +498,9 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                     }
 
                     public void onFailed(final String source, final Throwable error) {
+                        if (fileServer != null && knownJpeg != null && knownJpeg.getName().equals(source)) {
+                            fileServer.notifyNewJpeg(knownJpeg, false);
+                        }
                         runOnUiThread(new Runnable() {
                             public void run() {
                                 log("develop " + source + " failed: " + error);
@@ -494,6 +534,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
                 knownPhoto = newestPhoto(dcim);
                 knownJpeg = newestJpeg(dcim);
+                seedKnownJpegs(dcim);
             }
         }, "dcim-scan").start();
         if (!openCamera()) return;
@@ -528,6 +569,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         if (hudDimmed) setHudDimmed(false);
         savePrefs(true);
         closeQrPopup();
+        if (liveView != null) liveView.stop();
         stopFileServer();
         closePlayback(false);
         closeCamera();
@@ -618,6 +660,31 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 try {
                     camera.setAutoFocusDoneListener(new CameraEx.AutoFocusDoneListener() {
                         public void onDone(final int status, final int[] index, CameraEx c) {
+                            synchronized (touchAfLock) {
+                                if (touchAfArmed && !touchAfDone) {
+                                    touchAfLastStatus = status;
+                                    if (status == CameraEx.AutoFocusDoneListener.STATUS_WORKING) {
+                                        touchAfSawWorking = true;
+                                    } else if (status == CameraEx.AutoFocusDoneListener.STATUS_LOCK
+                                            || status == CameraEx.AutoFocusDoneListener.STATUS_CONTINUOUS
+                                            || status == CameraEx.AutoFocusDoneListener.STATUS_LOCK_WARM
+                                            || status == CameraEx.AutoFocusDoneListener.STATUS_LOCK_WARN) {
+                                        touchAfLockedResult = true;
+                                        touchAfDone = true;
+                                        touchAfArmed = false;
+                                        touchAfLock.notifyAll();
+                                        if (!aiTrackActive && CameraEx.ParametersModifier.AUTO_FOCUS_MODE_AF_C.equals(afMode)) {
+                                            handler.removeCallbacks(touchAfStopCRunnable);
+                                            handler.postDelayed(touchAfStopCRunnable, 120L);
+                                        }
+                                    } else if (touchAfSawWorking) {
+                                        touchAfLockedResult = false;
+                                        touchAfDone = true;
+                                        touchAfArmed = false;
+                                        touchAfLock.notifyAll();
+                                    }
+                                }
+                            }
                             runOnUiThread(new Runnable() {
                                 public void run() {
                                     if (takingPicture) return;
@@ -627,6 +694,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                                             || status == CameraEx.AutoFocusDoneListener.STATUS_CONTINUOUS);
                                     boolean working = !mf && status == CameraEx.AutoFocusDoneListener.STATUS_WORKING;
                                     afLocked = locked;
+                                    afWorking = working;
                                     if (focusBox != null) focusBox.setAfState(afLocked, working, (locked || working) ? index : null);
                                     if (afLocked != prevLocked) refreshCameraModes();
                                 }
@@ -807,6 +875,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private void releaseRecorder() {
         if (recorder == null) return;
         if (recording) {
+            if (liveView != null) liveView.suspendQuick(600L);
             try {
                 recorder.stop();
             } catch (Throwable t) {
@@ -826,6 +895,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private void switchMode(boolean movie) {
         if (movie == movieMode && camera != null) return;
         closeCamera();
+        if (liveView != null) liveView.suspendNow();
         movieMode = movie;
         if (openCamera()) startShooting();
         refreshFilmBar();
@@ -833,6 +903,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
 
     private void toggleRecording() {
         if (recording) {
+            if (liveView != null) liveView.suspendQuick(600L);
             try {
                 recorder.stop();
             } catch (Throwable t) {
@@ -846,6 +917,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             return;
         }
         if (!movieMode) {
+            if (liveView != null) liveView.suspendNow();
             showMessage("Switching to video...");
             switchMode(true);
             if (!movieMode) return;
@@ -860,6 +932,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         public void run() {
             startWhenReady = false;
             if (recorder == null || recording) return;
+            if (liveView != null) liveView.suspendQuick(500L);
             try {
                 recorder.start();
             } catch (Throwable t) {
@@ -963,10 +1036,13 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     /** Undoes the look and hands the camera back (on exit, and while reviewing photos, like Sony's apps). */
     private void closeCamera() {
         if (camera == null) return;
+        if (liveView != null) liveView.setCamera(null);
         s1Held = false;
         shutterHeld = false;
+        afWorking = false;
         stopActiveTrackingSafe();
         handler.removeCallbacks(cancelAfRunnable);
+        handler.removeCallbacks(touchAfStopCRunnable);
         pendingCancelAf = false;
         manualFocusHold = false;
         stopFocusHoldSafe();
@@ -2532,9 +2608,19 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 }
                 break;
             }
-            case ROW_SRV_SSID:
-            case ROW_SRV_PASS:
-            case ROW_SRV_URL:
+            case ROW_SRV_SYNC:
+                serverAutoSync = !serverAutoSync;
+                applyServerSyncSettings();
+                scheduleSavePrefs();
+                showMessage(serverAutoSync ? "Auto Sync JPG: On" : "Auto Sync JPG: Off");
+                break;
+            case ROW_SRV_BATT_GUARD:
+                serverBatteryGuard = !serverBatteryGuard;
+                applyServerSyncSettings();
+                scheduleSavePrefs();
+                showMessage(serverBatteryGuard ? "Battery Guard: On (<15% pause)" : "Battery Guard: Off");
+                break;
+            case ROW_SRV_QR:
                 refreshServerStatusAction();
                 break;
         }
@@ -2576,11 +2662,673 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                     : new File(getFilesDir(), "saved_frames");
             fileServer = new CameraFileServer(Environment.getExternalStorageDirectory(), framesDir, 8080, new CameraFileServer.PauseCheck() {
                 public boolean isBusy() {
-                    return takingPicture || s1Held || recording || writingVideo;
+                    return takingPicture || s1Held || recording || writingVideo || developing > 0;
                 }
             });
         }
         fileServer.setActiveFrame(webFrameId);
+        if (liveView == null) {
+            liveView = new CameraLiveView(new CameraLiveView.Gate() {
+                public boolean isCameraUnavailable() {
+                    // Half-press shutter (s1Held), movieMode, and active recording stay live!
+                    // Only pause during capture, video startup/finalize, playback, or battery guard.
+                    return takingPicture || startWhenReady || (writingVideo && !recording)
+                            || playback || pausing || developing > 0
+                            || (fileServer != null && fileServer.isBatteryGuardPaused());
+                }
+            }, new CameraLiveView.Logger() {
+                public void log(String msg) {
+                    AlphaSimActivity.this.log(msg);
+                }
+            });
+        }
+        liveView.setCamera(camera);
+        fileServer.setLiveViewProvider(liveView);
+        fileServer.setRemoteControlListener(new CameraFileServer.RemoteControlListener() {
+            public boolean onRemoteShoot() {
+                if (camera == null || takingPicture || recording || writingVideo || playback || movieMode || pausing) {
+                    return false;
+                }
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (camera == null || takingPicture || recording || writingVideo || playback || movieMode) {
+                            return;
+                        }
+                        if (qrOpen) closeQrPopup();
+                        if (isConfirmActive()) clearPendingConfirm();
+                        if (menuOpen) closeMenu();
+                        if (hudDimmed) setHudDimmed(false);
+                        else resetIdleTimerQuiet();
+                        shoot();
+                    }
+                });
+                return true;
+            }
+
+            public String onRemoteTouchFocus(final float nx, final float ny) {
+                if (camera == null || takingPicture || (writingVideo && !recording) || playback || pausing) {
+                    return "{\"ok\":false,\"locked\":false,\"reason\":\"busy\"}";
+                }
+                if (isManualFocus()) {
+                    return "{\"ok\":false,\"locked\":false,\"reason\":\"mf\"}";
+                }
+                final float cx = Math.max(0f, Math.min(1f, nx));
+                final float cy = Math.max(0f, Math.min(1f, ny));
+                final int tx = clampSpot(Math.round(((cx - 0.5f) * 2000f) / 10f) * 10);
+                final int ty = clampSpot(Math.round(((cy - 0.5f) * 2000f) / 10f) * 10);
+                if (movieMode) {
+                    final long mt0 = SystemClock.uptimeMillis();
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (camera == null || pausing || isManualFocus()) return;
+                            aiTrackActive = false;
+                            try {
+                                Camera.Parameters mp = camera.createEmptyParameters();
+                                camera.createParametersModifier(mp).setFocusPoint(tx, ty);
+                                camera.getNormalCamera().setParameters(mp);
+                                spotX = tx;
+                                spotY = ty;
+                                if (focusBox != null) focusBox.setSpot(tx, ty, focusSpotSize, true);
+                                camera.getNormalCamera().autoFocus(null);
+                            } catch (Throwable ignored) {}
+                        }
+                    });
+                    long elapsed = SystemClock.uptimeMillis() - mt0;
+                    return "{\"ok\":true,\"locked\":true,\"ms\":" + elapsed + ",\"sx\":" + tx + ",\"sy\":" + ty + ",\"st\":0,\"area\":\"movie\",\"err\":\"\"}";
+                }
+                final int myGen;
+                synchronized (touchAfLock) {
+                    myGen = ++touchAfGen;
+                    touchAfArmed = false;
+                    touchAfSawWorking = false;
+                    touchAfDone = false;
+                    touchAfLockedResult = false;
+                    touchAfLastStatus = -1;
+                    touchAfLock.notifyAll();
+                }
+                final String[] errHolder = new String[]{""};
+                final long t0 = SystemClock.uptimeMillis();
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (myGen != touchAfGen) return;
+                        if (camera == null || takingPicture || recording || writingVideo || playback || movieMode || pausing || isManualFocus()) {
+                            synchronized (touchAfLock) {
+                                if (myGen == touchAfGen) {
+                                    touchAfArmed = false;
+                                    touchAfDone = true;
+                                    touchAfLockedResult = false;
+                                    touchAfLock.notifyAll();
+                                }
+                            }
+                            return;
+                        }
+                        if (hudDimmed) setHudDimmed(false);
+                        else resetIdleTimerQuiet();
+                        aiTrackActive = false;
+                        handler.removeCallbacks(cancelAfRunnable);
+                        handler.removeCallbacks(touchAfStopCRunnable);
+                        handler.removeCallbacks(applySpotRunnable);
+                        pendingCancelAf = false;
+                        if (focusHoldActive && !manualFocusHold) stopFocusHoldSafe();
+                        if (trackingActive) stopActiveTrackingSafe();
+
+                        // Step A: Set focus area mode separately if not already Flex Spot / Spot
+                        boolean areaSwitched = false;
+                        if (!isFlexSpotMode(focusArea)) {
+                            String targetMode = null;
+                            for (int i = 0; i < focusAreaOpts.size(); i++) {
+                                FocusAreaOpt opt = focusAreaOpts.get(i);
+                                if (CameraEx.ParametersModifier.FOCUS_AREA_MODE_FLEX_SPOT.equals(opt.mode)) {
+                                    targetMode = opt.mode;
+                                    break;
+                                }
+                            }
+                            if (targetMode == null) {
+                                for (int i = 0; i < focusAreaOpts.size(); i++) {
+                                    FocusAreaOpt opt = focusAreaOpts.get(i);
+                                    if (CameraEx.ParametersModifier.FOCUS_AREA_MODE_SPOT.equals(opt.mode)) {
+                                        targetMode = opt.mode;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (targetMode == null) {
+                                targetMode = CameraEx.ParametersModifier.FOCUS_AREA_MODE_FLEX_SPOT;
+                            }
+                            try {
+                                Camera.Parameters p1 = camera.createEmptyParameters();
+                                CameraEx.ParametersModifier pm1 = camera.createParametersModifier(p1);
+                                pm1.setFocusAreaMode(targetMode);
+                                if (focusSpotSize != null && focusSpotSize.length() > 0) {
+                                    pm1.setFocusAreaFlexibleSpotSize(focusSpotSize);
+                                }
+                                camera.getNormalCamera().setParameters(p1);
+                                focusArea = targetMode;
+                                savedFocusArea = targetMode;
+                                areaSwitched = true;
+                            } catch (Throwable t1) {
+                                if (liveView != null && liveView.isActive()) {
+                                    liveView.suspendQuick(250L);
+                                    try {
+                                        Camera.Parameters p1r = camera.createEmptyParameters();
+                                        CameraEx.ParametersModifier pm1r = camera.createParametersModifier(p1r);
+                                        pm1r.setFocusAreaMode(targetMode);
+                                        if (focusSpotSize != null && focusSpotSize.length() > 0) {
+                                            pm1r.setFocusAreaFlexibleSpotSize(focusSpotSize);
+                                        }
+                                        camera.getNormalCamera().setParameters(p1r);
+                                        focusArea = targetMode;
+                                        savedFocusArea = targetMode;
+                                        areaSwitched = true;
+                                    } catch (Throwable t1r) {
+                                        errHolder[0] = "area:" + t1r.getMessage();
+                                        log("remoteTouchFocus area failed: " + t1r);
+                                    }
+                                } else {
+                                    errHolder[0] = "area:" + t1.getMessage();
+                                    log("remoteTouchFocus area failed: " + t1);
+                                }
+                            }
+                        }
+                        if (areaSwitched) {
+                            updateFocusBoxAreaInfos();
+                        }
+
+                        // Step B: Move focus point separately so camera firmware accepts it cleanly
+                        try {
+                            Camera.Parameters p2 = camera.createEmptyParameters();
+                            camera.createParametersModifier(p2).setFocusPoint(tx, ty);
+                            camera.getNormalCamera().setParameters(p2);
+                            spotX = tx;
+                            spotY = ty;
+                            savedSpotX = tx;
+                            savedSpotY = ty;
+                            hasSavedSpot = true;
+                        } catch (Throwable t2) {
+                            if (liveView != null && liveView.isActive()) {
+                                liveView.suspendQuick(250L);
+                                try {
+                                    Camera.Parameters p2r = camera.createEmptyParameters();
+                                    camera.createParametersModifier(p2r).setFocusPoint(tx, ty);
+                                    camera.getNormalCamera().setParameters(p2r);
+                                    spotX = tx;
+                                    spotY = ty;
+                                    savedSpotX = tx;
+                                    savedSpotY = ty;
+                                    hasSavedSpot = true;
+                                } catch (Throwable t2r) {
+                                    errHolder[0] = (errHolder[0].length() > 0 ? errHolder[0] + "|" : "") + "pt:" + t2r.getMessage();
+                                    log("remoteTouchFocus point failed: " + t2r);
+                                }
+                            } else {
+                                errHolder[0] = (errHolder[0].length() > 0 ? errHolder[0] + "|" : "") + "pt:" + t2.getMessage();
+                                log("remoteTouchFocus point failed: " + t2);
+                            }
+                        }
+
+                        if (focusBox != null) {
+                            focusBox.setMode(focusArea, false);
+                            focusBox.setSpot(tx, ty, focusSpotSize, true);
+                            focusBox.setAfState(false, true, null);
+                        }
+                        final boolean hadLock = afLocked;
+                        if (hadLock) {
+                            try { camera.getNormalCamera().cancelAutoFocus(); } catch (Throwable ignored) {}
+                            afLocked = false;
+                        }
+                        synchronized (touchAfLock) {
+                            if (myGen == touchAfGen) {
+                                touchAfArmed = true;
+                                touchAfSawWorking = false;
+                            }
+                        }
+                        // Step C: Use Sony native autoFocus(null) matching physical S1 half-press
+                        final Runnable fireNativeAf = new Runnable() {
+                            public void run() {
+                                if (myGen != touchAfGen || camera == null) return;
+                                try {
+                                    camera.getNormalCamera().autoFocus(null);
+                                } catch (Throwable t) {
+                                    errHolder[0] = (errHolder[0].length() > 0 ? errHolder[0] + "|" : "") + "af:" + t.getMessage();
+                                    log("remoteTouchFocus autoFocus failed: " + t);
+                                    synchronized (touchAfLock) {
+                                        if (myGen == touchAfGen) {
+                                            touchAfArmed = false;
+                                            touchAfDone = true;
+                                            touchAfLockedResult = false;
+                                            touchAfLock.notifyAll();
+                                        }
+                                    }
+                                }
+                            }
+                        };
+                        if (hadLock) {
+                            handler.postDelayed(fireNativeAf, 40L);
+                        } else {
+                            fireNativeAf.run();
+                        }
+                        scheduleSavePrefs();
+                        refreshCameraModes();
+                    }
+                });
+                long deadline = t0 + 1800L;
+                boolean superseded = false;
+                boolean done = false;
+                boolean lockedResult = false;
+                int lastSt;
+                synchronized (touchAfLock) {
+                    while (myGen == touchAfGen && !touchAfDone) {
+                        long left = deadline - SystemClock.uptimeMillis();
+                        if (left <= 0L) break;
+                        try {
+                            touchAfLock.wait(Math.min(left, 150L));
+                        } catch (InterruptedException ignored) {
+                            break;
+                        }
+                    }
+                    superseded = (myGen != touchAfGen);
+                    done = touchAfDone;
+                    lockedResult = touchAfLockedResult;
+                    lastSt = touchAfLastStatus;
+                }
+                long elapsed = SystemClock.uptimeMillis() - t0;
+                if (superseded) {
+                    return "{\"ok\":false,\"locked\":false,\"reason\":\"superseded\",\"ms\":" + elapsed + "}";
+                }
+                boolean locked = done ? lockedResult : afLocked;
+                String safeErr = errHolder[0] == null ? "" : errHolder[0].replace('\\', '/').replace('"', '\'').replace('\n', ' ').replace('\r', ' ');
+                String safeArea = focusArea == null ? "" : focusArea.replace('\\', '/').replace('"', '\'');
+                return "{\"ok\":true,\"locked\":" + locked + ",\"ms\":" + elapsed
+                        + ",\"sx\":" + tx + ",\"sy\":" + ty
+                        + ",\"st\":" + lastSt
+                        + ",\"area\":\"" + safeArea + "\""
+                        + ",\"err\":\"" + safeErr + "\"}";
+            }
+
+            public String onRemoteTrackFocus(final float nx, final float ny, final boolean start) {
+                if (camera == null || takingPicture || (writingVideo && !recording) || playback || pausing) {
+                    return "{\"ok\":false,\"reason\":\"busy\"}";
+                }
+                if (isManualFocus()) {
+                    return "{\"ok\":false,\"reason\":\"mf\"}";
+                }
+                final float cx = Math.max(0f, Math.min(1f, nx));
+                final float cy = Math.max(0f, Math.min(1f, ny));
+                final int tx = clampSpot(Math.round(((cx - 0.5f) * 2000f) / 10f) * 10);
+                final int ty = clampSpot(Math.round(((cy - 0.5f) * 2000f) / 10f) * 10);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (camera == null || takingPicture || (writingVideo && !recording) || playback || pausing || isManualFocus()) {
+                            return;
+                        }
+                        final long nowMs = SystemClock.uptimeMillis();
+                        final int moved = Math.max(Math.abs(tx - spotX), Math.abs(ty - spotY));
+                        final int distAnchor = Math.max(Math.abs(tx - lastAfAnchorX), Math.abs(ty - lastAfAnchorY));
+                        lastTrackErr = "";
+                        aiTrackActive = true;
+                        handler.removeCallbacks(cancelAfRunnable);
+                        handler.removeCallbacks(touchAfStopCRunnable);
+                        handler.removeCallbacks(applySpotRunnable);
+                        pendingCancelAf = false;
+                        if (focusHoldActive && !manualFocusHold) stopFocusHoldSafe();
+                        if (trackingActive) stopActiveTrackingSafe();
+                        if (start && !movieMode) {
+                            if (hudDimmed) setHudDimmed(false);
+                            else resetIdleTimerQuiet();
+                            if (!CameraEx.ParametersModifier.AUTO_FOCUS_MODE_AF_C.equals(afMode)) {
+                                FocusOpt afc = findAfOpt(CameraEx.ParametersModifier.AUTO_FOCUS_MODE_AF_C);
+                                if (afc != null) applyFocusOpt(afc, false);
+                            }
+                            String targetMode = focusArea;
+                            String targetSize = focusSpotSize;
+                            boolean needAreaUpdate = !isFlexSpotMode(focusArea);
+                            if (needAreaUpdate) {
+                                targetMode = null;
+                                for (int i = 0; i < focusAreaOpts.size(); i++) {
+                                    FocusAreaOpt opt = focusAreaOpts.get(i);
+                                    if (CameraEx.ParametersModifier.FOCUS_AREA_MODE_FLEX_SPOT.equals(opt.mode)) {
+                                        targetMode = opt.mode;
+                                        break;
+                                    }
+                                }
+                                if (targetMode == null) {
+                                    for (int i = 0; i < focusAreaOpts.size(); i++) {
+                                        FocusAreaOpt opt = focusAreaOpts.get(i);
+                                        if (CameraEx.ParametersModifier.FOCUS_AREA_MODE_SPOT.equals(opt.mode)) {
+                                            targetMode = opt.mode;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (targetMode == null) targetMode = CameraEx.ParametersModifier.FOCUS_AREA_MODE_FLEX_SPOT;
+                            }
+                            // Larger multi-point PDAF cluster (L, fallback M) tracks moving subjects smoothly with fewer re-anchors
+                            if (targetSize == null || targetSize.length() == 0
+                                    || CameraEx.ParametersModifier.FLEXIBLE_SPOT_SIZE_S.equals(targetSize)) {
+                                String preferred = null;
+                                for (int i = 0; i < focusAreaOpts.size(); i++) {
+                                    FocusAreaOpt opt = focusAreaOpts.get(i);
+                                    if (CameraEx.ParametersModifier.FLEXIBLE_SPOT_SIZE_L.equals(opt.spotSize)) {
+                                        preferred = opt.spotSize;
+                                        break;
+                                    }
+                                }
+                                if (preferred == null) {
+                                    for (int i = 0; i < focusAreaOpts.size(); i++) {
+                                        FocusAreaOpt opt = focusAreaOpts.get(i);
+                                        if (CameraEx.ParametersModifier.FLEXIBLE_SPOT_SIZE_M.equals(opt.spotSize)) {
+                                            preferred = opt.spotSize;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (preferred != null) {
+                                    targetSize = preferred;
+                                    needAreaUpdate = true;
+                                }
+                            }
+                            if (needAreaUpdate) {
+                                try {
+                                    Camera.Parameters p1 = camera.createEmptyParameters();
+                                    CameraEx.ParametersModifier pm1 = camera.createParametersModifier(p1);
+                                    pm1.setFocusAreaMode(targetMode);
+                                    if (targetSize != null && targetSize.length() > 0) {
+                                        pm1.setFocusAreaFlexibleSpotSize(targetSize);
+                                    }
+                                    camera.getNormalCamera().setParameters(p1);
+                                    focusArea = targetMode;
+                                    savedFocusArea = targetMode;
+                                    if (targetSize != null && targetSize.length() > 0) {
+                                        focusSpotSize = targetSize;
+                                        savedFocusSpotSize = targetSize;
+                                    }
+                                    updateFocusBoxAreaInfos();
+                                } catch (Throwable t1) {
+                                    if (liveView != null && liveView.isActive()) {
+                                        liveView.suspendQuick(250L);
+                                        try {
+                                            Camera.Parameters p1r = camera.createEmptyParameters();
+                                            CameraEx.ParametersModifier pm1r = camera.createParametersModifier(p1r);
+                                            pm1r.setFocusAreaMode(targetMode);
+                                            if (targetSize != null && targetSize.length() > 0) {
+                                                pm1r.setFocusAreaFlexibleSpotSize(targetSize);
+                                            }
+                                            camera.getNormalCamera().setParameters(p1r);
+                                            focusArea = targetMode;
+                                            savedFocusArea = targetMode;
+                                            if (targetSize != null && targetSize.length() > 0) {
+                                                focusSpotSize = targetSize;
+                                                savedFocusSpotSize = targetSize;
+                                            }
+                                            updateFocusBoxAreaInfos();
+                                        } catch (Throwable t1r) {
+                                            lastTrackErr = String.valueOf(t1r.getMessage() != null ? t1r.getMessage() : t1r);
+                                        }
+                                    } else {
+                                        lastTrackErr = String.valueOf(t1.getMessage() != null ? t1.getMessage() : t1);
+                                    }
+                                }
+                            }
+                        } else if (start && movieMode && !isFlexSpotMode(focusArea)) {
+                            // Try switching Movie AF area to FLEX_SPOT (L/M) or SPOT so setFocusPoint actually steers AF
+                            String mSize = focusSpotSize;
+                            for (int i = 0; i < focusAreaOpts.size(); i++) {
+                                String s = focusAreaOpts.get(i).spotSize;
+                                if (CameraEx.ParametersModifier.FLEXIBLE_SPOT_SIZE_L.equals(s)) { mSize = s; break; }
+                                if (CameraEx.ParametersModifier.FLEXIBLE_SPOT_SIZE_M.equals(s)) { mSize = s; }
+                            }
+                            try {
+                                Camera.Parameters mp1 = camera.createEmptyParameters();
+                                CameraEx.ParametersModifier mpm1 = camera.createParametersModifier(mp1);
+                                mpm1.setFocusAreaMode(CameraEx.ParametersModifier.FOCUS_AREA_MODE_FLEX_SPOT);
+                                if (mSize != null && mSize.length() > 0) {
+                                    mpm1.setFocusAreaFlexibleSpotSize(mSize);
+                                }
+                                camera.getNormalCamera().setParameters(mp1);
+                                focusArea = CameraEx.ParametersModifier.FOCUS_AREA_MODE_FLEX_SPOT;
+                                if (mSize != null && mSize.length() > 0) focusSpotSize = mSize;
+                            } catch (Throwable m1) {
+                                try {
+                                    Camera.Parameters mp2 = camera.createEmptyParameters();
+                                    camera.createParametersModifier(mp2).setFocusAreaMode(CameraEx.ParametersModifier.FOCUS_AREA_MODE_SPOT);
+                                    camera.getNormalCamera().setParameters(mp2);
+                                    focusArea = CameraEx.ParametersModifier.FOCUS_AREA_MODE_SPOT;
+                                } catch (Throwable ignored) {}
+                            }
+                        }
+
+                        if (start) {
+                            boolean contMovie = movieMode
+                                    && (CameraEx.ParametersModifier.AUTO_FOCUS_MODE_MOVIE.equals(afMode)
+                                        || Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO.equals(focusMode));
+                            if (!contMovie) {
+                                try { camera.getNormalCamera().cancelAutoFocus(); } catch (Throwable ignored) {}
+                                afLocked = false;
+                                afWorking = false;
+                            }
+                            try {
+                                Camera.Parameters p = camera.createEmptyParameters();
+                                camera.createParametersModifier(p).setFocusPoint(tx, ty);
+                                camera.getNormalCamera().setParameters(p);
+                                spotX = tx;
+                                spotY = ty;
+                                if (!movieMode) {
+                                    savedSpotX = tx;
+                                    savedSpotY = ty;
+                                    hasSavedSpot = true;
+                                }
+                            } catch (Throwable t) {
+                                if (contMovie) {
+                                    try { camera.getNormalCamera().cancelAutoFocus(); } catch (Throwable ignored) {}
+                                    afLocked = false;
+                                    afWorking = false;
+                                }
+                                if (liveView != null && liveView.isActive()) {
+                                    liveView.suspendQuick(250L);
+                                }
+                                try {
+                                    Camera.Parameters pr = camera.createEmptyParameters();
+                                    camera.createParametersModifier(pr).setFocusPoint(tx, ty);
+                                    camera.getNormalCamera().setParameters(pr);
+                                    spotX = tx;
+                                    spotY = ty;
+                                    if (!movieMode) {
+                                        savedSpotX = tx;
+                                        savedSpotY = ty;
+                                        hasSavedSpot = true;
+                                    }
+                                } catch (Throwable tr) {
+                                    lastTrackErr = String.valueOf(tr.getMessage() != null ? tr.getMessage() : tr);
+                                }
+                            }
+                            if (focusBox != null) {
+                                focusBox.setMode(focusArea, false);
+                                focusBox.setSpot(tx, ty, focusSpotSize, true);
+                            }
+                            lastAfAnchorX = tx;
+                            lastAfAnchorY = ty;
+                            lastAfReengageMs = nowMs;
+                            if (!contMovie) {
+                                try {
+                                    camera.getNormalCamera().autoFocus(null);
+                                    afWorking = true;
+                                } catch (Throwable ta) {
+                                    lastTrackErr = String.valueOf(ta.getMessage() != null ? ta.getMessage() : ta);
+                                }
+                            }
+                            scheduleSavePrefs();
+                            refreshCameraModes();
+                        } else if (!movieMode) {
+                            if (moved >= 50) {
+                                // Smooth path: try live setFocusPoint FIRST without cancelling active AF-C drive
+                                boolean liveMoved = false;
+                                try {
+                                    Camera.Parameters p = camera.createEmptyParameters();
+                                    camera.createParametersModifier(p).setFocusPoint(tx, ty);
+                                    camera.getNormalCamera().setParameters(p);
+                                    spotX = tx;
+                                    spotY = ty;
+                                    savedSpotX = tx;
+                                    savedSpotY = ty;
+                                    hasSavedSpot = true;
+                                    liveMoved = true;
+                                } catch (Throwable t) {
+                                    lastTrackErr = String.valueOf(t.getMessage() != null ? t.getMessage() : t);
+                                }
+                                if (liveMoved) {
+                                    if (focusBox != null) {
+                                        focusBox.setMode(focusArea, false);
+                                        focusBox.setSpot(tx, ty, focusSpotSize, true);
+                                    }
+                                    // Never interrupt an active lens drive; re-anchor gently only on big drift
+                                    if (distAnchor >= 180 && (nowMs - lastAfReengageMs) >= 450L && !afWorking) {
+                                        try { camera.getNormalCamera().cancelAutoFocus(); } catch (Throwable ignored) {}
+                                        afLocked = false;
+                                        try {
+                                            camera.getNormalCamera().autoFocus(null);
+                                            afWorking = true;
+                                        } catch (Throwable ignored) {}
+                                        lastAfAnchorX = tx;
+                                        lastAfAnchorY = ty;
+                                        lastAfReengageMs = nowMs;
+                                    }
+                                } else if (distAnchor >= 120 && (nowMs - lastAfReengageMs) >= 380L && !afWorking) {
+                                    // HAL refused live move while locked: release once, move, re-engage AF-C
+                                    try { camera.getNormalCamera().cancelAutoFocus(); } catch (Throwable ignored) {}
+                                    afLocked = false;
+                                    try {
+                                        Camera.Parameters pr = camera.createEmptyParameters();
+                                        camera.createParametersModifier(pr).setFocusPoint(tx, ty);
+                                        camera.getNormalCamera().setParameters(pr);
+                                        spotX = tx;
+                                        spotY = ty;
+                                        savedSpotX = tx;
+                                        savedSpotY = ty;
+                                        hasSavedSpot = true;
+                                        lastTrackErr = "";
+                                    } catch (Throwable tr) {
+                                        lastTrackErr = String.valueOf(tr.getMessage() != null ? tr.getMessage() : tr);
+                                    }
+                                    if (focusBox != null) {
+                                        focusBox.setMode(focusArea, false);
+                                        focusBox.setSpot(tx, ty, focusSpotSize, true);
+                                    }
+                                    try {
+                                        camera.getNormalCamera().autoFocus(null);
+                                        afWorking = true;
+                                    } catch (Throwable ignored) {}
+                                    lastAfAnchorX = tx;
+                                    lastAfAnchorY = ty;
+                                    lastAfReengageMs = nowMs;
+                                }
+                            } else if (CameraEx.ParametersModifier.AUTO_FOCUS_MODE_AF_C.equals(afMode)) {
+                                // Pure Z-axis motion: keep hardware AF-C running uninterrupted
+                                if (!afLocked && !afWorking) {
+                                    try {
+                                        camera.getNormalCamera().autoFocus(null);
+                                        afWorking = true;
+                                    } catch (Throwable ignored) {}
+                                }
+                            } else if ((nowMs - lastAfReengageMs) >= 450L && !afWorking) {
+                                // AF-S fallback: gentle re-trigger at new depth
+                                try { camera.getNormalCamera().cancelAutoFocus(); } catch (Throwable ignored) {}
+                                afLocked = false;
+                                try {
+                                    camera.getNormalCamera().autoFocus(null);
+                                    afWorking = true;
+                                } catch (Throwable ignored) {}
+                                lastAfReengageMs = nowMs;
+                            }
+                        } else {
+                            // Movie mode smooth steering: move spot directly without interrupting continuous Movie AF
+                            if (moved >= 50) {
+                                boolean movedOk = false;
+                                try {
+                                    Camera.Parameters p = camera.createEmptyParameters();
+                                    camera.createParametersModifier(p).setFocusPoint(tx, ty);
+                                    camera.getNormalCamera().setParameters(p);
+                                    spotX = tx;
+                                    spotY = ty;
+                                    movedOk = true;
+                                } catch (Throwable t) {
+                                    try { camera.getNormalCamera().cancelAutoFocus(); } catch (Throwable ignored) {}
+                                    afLocked = false;
+                                    afWorking = false;
+                                    try {
+                                        Camera.Parameters pr = camera.createEmptyParameters();
+                                        camera.createParametersModifier(pr).setFocusPoint(tx, ty);
+                                        camera.getNormalCamera().setParameters(pr);
+                                        spotX = tx;
+                                        spotY = ty;
+                                        movedOk = true;
+                                    } catch (Throwable tr) {
+                                        lastTrackErr = String.valueOf(tr.getMessage() != null ? tr.getMessage() : tr);
+                                    }
+                                }
+                                if (movedOk && focusBox != null) {
+                                    focusBox.setMode(focusArea, false);
+                                    focusBox.setSpot(tx, ty, focusSpotSize, true);
+                                }
+                            }
+                        }
+                    }
+                });
+                String safeAf = afMode == null ? "" : afMode.replace('\\', '/').replace('"', '\'');
+                String safeErr = lastTrackErr == null ? "" : lastTrackErr.replace('\\', '/').replace('"', '\'').replace('\n', ' ').replace('\r', ' ');
+                return "{\"ok\":true,\"sx\":" + tx + ",\"sy\":" + ty
+                        + ",\"af\":\"" + safeAf + "\",\"locked\":" + afLocked
+                        + ",\"err\":\"" + safeErr + "\"}";
+            }
+
+            public String onRemoteToggleRecord() {
+                if (camera == null || takingPicture || (writingVideo && !recording) || playback || pausing) {
+                    return "{\"ok\":false,\"reason\":\"busy\"}";
+                }
+                final boolean nextRec = !recording;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (camera == null || takingPicture || (writingVideo && !recording) || playback) {
+                            return;
+                        }
+                        if (qrOpen) closeQrPopup();
+                        if (isConfirmActive()) clearPendingConfirm();
+                        if (menuOpen) closeMenu();
+                        if (hudDimmed) setHudDimmed(false);
+                        else resetIdleTimerQuiet();
+                        toggleRecording();
+                    }
+                });
+                return "{\"ok\":true,\"recording\":" + nextRec + ",\"movieMode\":true}";
+            }
+
+            public int getRecordingSeconds() {
+                return recording ? Math.max(0, recTime) : -1;
+            }
+
+            public boolean onRemoteCancelFocus() {
+                aiTrackActive = false;
+                if (camera == null || takingPicture || playback) return false;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        aiTrackActive = false;
+                        handler.removeCallbacks(cancelAfRunnable);
+                        handler.removeCallbacks(touchAfStopCRunnable);
+                        handler.post(cancelAfRunnable);
+                    }
+                });
+                return true;
+            }
+        });
+        applyServerSyncSettings();
+        if (!knownJpegsSeeded) {
+            final File dcim = new File(Environment.getExternalStorageDirectory(), "DCIM");
+            new Thread(new Runnable() {
+                public void run() {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                    seedKnownJpegs(dcim);
+                }
+            }, "seed-jpegs").start();
+        }
         try {
             fileServer.start();
         } catch (Throwable t) {
@@ -2745,9 +3493,36 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         refreshMenu();
     }
 
+    private void applyServerSyncSettings() {
+        if (fileServer != null) {
+            fileServer.setAutoSyncEnabled(serverAutoSync);
+            fileServer.setBatteryGuardEnabled(serverBatteryGuard);
+            fileServer.setBatteryPct(batteryPct);
+            fileServer.setTransferListener(new CameraFileServer.TransferListener() {
+                public void onTransferStateChanged(final boolean activeStream, final boolean pausedShooting, final boolean pausedBattery) {
+                    serverTxActive = activeStream;
+                    serverTxPausedShoot = pausedShooting;
+                    serverTxPausedBatt = pausedBattery;
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            refreshServerBadge();
+                        }
+                    });
+                }
+            });
+        }
+        refreshServerBadge();
+    }
+
     private void stopFileServer() {
         closeQrPopup();
+        if (liveView != null) {
+            liveView.stop();
+        }
         if (fileServer != null) {
+            fileServer.setRemoteControlListener(null);
+            fileServer.setLiveViewProvider(null);
+            fileServer.setTransferListener(null);
             fileServer.stop();
         }
         if (wifiHelper != null) {
@@ -2755,6 +3530,9 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         }
         serverMode = CameraWifiHelper.MODE_OFF;
         serverWifiReady = false;
+        serverTxActive = false;
+        serverTxPausedShoot = false;
+        serverTxPausedBatt = false;
         serverStatus = "Stopped";
         serverSsid = "-";
         serverPass = "-";
@@ -2782,6 +3560,12 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 && fileServer != null && fileServer.isRunning();
     }
 
+    private boolean hasWifiQr() {
+        return serverMode == CameraWifiHelper.MODE_HOTSPOT
+                && CameraWifiHelper.isValidStr(serverSsid)
+                && CameraWifiHelper.isValidStr(serverPass);
+    }
+
     private void openQrPopup() {
         if (serverMode == CameraWifiHelper.MODE_OFF) {
             showMessage("Aktifkan File Server dulu");
@@ -2791,6 +3575,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             refreshServerStatusAction();
             return;
         }
+        qrPage = hasWifiQr() ? 0 : 1;
         qrOpen = true;
         refreshQrPopup();
     }
@@ -2801,7 +3586,43 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             closeQrPopup();
             return;
         }
-        String url = "http://" + serverIp + ":" + fileServer.getPort();
+        if (qrPage == 0 && !hasWifiQr()) qrPage = 1;
+        if (qrPage < 0 || qrPage > 2) qrPage = hasWifiQr() ? 0 : 1;
+        int totalPages = hasWifiQr() ? 3 : 2;
+        int pageNum = hasWifiQr() ? (qrPage + 1) : qrPage;
+        String payload;
+        String title;
+        String caption;
+        if (qrPage == 0) {
+            payload = QrCode.wifiPayload(serverSsid, serverPass);
+            title = "QR " + pageNum + "/" + totalPages + ": Wi-Fi  \u25c0 \u25b6";
+            caption = serverSsid + "\nPass: " + serverPass;
+            try {
+                Bitmap next = QrCode.renderBitmap(payload, 184);
+                Bitmap old = qrBitmap;
+                qrBitmap = next;
+                if (qrImage != null) qrImage.setImageBitmap(next);
+                if (old != null && old != next) old.recycle();
+                if (qrTitle != null) qrTitle.setText(title);
+                if (qrText != null) qrText.setText(caption);
+                qrOverlay.setVisibility(View.VISIBLE);
+                repaintSoon();
+                return;
+            } catch (IllegalArgumentException tooLong) {
+                log("wifi qr too long: " + tooLong.getMessage());
+                showMessage("SSID/Pass terlalu panjang untuk QR");
+                qrPage = 1;
+                pageNum = hasWifiQr() ? 2 : 1;
+            } catch (Throwable t) {
+                log("wifi qr render failed: " + t);
+                qrPage = 1;
+                pageNum = hasWifiQr() ? 2 : 1;
+            }
+        }
+        String baseUrl = "http://" + serverIp + ":" + fileServer.getPort();
+        boolean isLivePage = (qrPage == 2);
+        String url = isLivePage ? (baseUrl + "/live") : baseUrl;
+        title = "QR " + pageNum + "/" + totalPages + ": " + (isLivePage ? "Live View" : "Galeri Tamu") + "  \u25c0 \u25b6";
         try {
             Bitmap next = QrCode.renderBitmap(url, 184);
             Bitmap old = qrBitmap;
@@ -2814,7 +3635,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             closeQrPopup();
             return;
         }
-        if (qrTitle != null) qrTitle.setText("QR Web URL");
+        if (qrTitle != null) qrTitle.setText(title);
         if (qrText != null) qrText.setText(url);
         qrOverlay.setVisibility(View.VISIBLE);
         repaintSoon();
@@ -2849,9 +3670,40 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         boolean show = !playback && !cleanHud && serverMode != CameraWifiHelper.MODE_OFF;
         int vis = show ? View.VISIBLE : View.GONE;
         if (serverBadge.getVisibility() != vis) serverBadge.setVisibility(vis);
-        if (!show) return;
-        serverBadge.setText(serverWifiReady ? "SRV" : "SRV...");
-        serverBadge.setTextColor(dimColor(serverWifiReady ? 0xFF6EE7B7 : 0xFFFFCF6E));
+        if (!show) {
+            lastServerBadgeText = "";
+            return;
+        }
+        String txt;
+        int rawCol;
+        if (!serverWifiReady) {
+            txt = "SRV...";
+            rawCol = 0xFFFFCF6E;
+        } else if (!serverAutoSync) {
+            txt = "SRV";
+            rawCol = 0xFF6EE7B7;
+        } else if (serverTxPausedBatt || (serverBatteryGuard && batteryPct > 0 && batteryPct < 15)) {
+            txt = "TX LOW";
+            rawCol = 0xFFFF6B6B;
+        } else if (serverTxPausedShoot) {
+            txt = "TX ||";
+            rawCol = 0xFFFFCF6E;
+        } else if (serverTxActive) {
+            txt = "TX*";
+            rawCol = 0xFF6EE7B7;
+        } else {
+            txt = "TX";
+            rawCol = 0xFF6EE7B7;
+        }
+        int col = dimColor(rawCol);
+        if (!txt.equals(lastServerBadgeText)) {
+            lastServerBadgeText = txt;
+            serverBadge.setText(txt);
+        }
+        if (col != lastServerBadgeColor) {
+            lastServerBadgeColor = col;
+            serverBadge.setTextColor(col);
+        }
     }
 
     private final Runnable sdPreviewRunnable = new Runnable() {
@@ -3661,11 +4513,11 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 return serverMode == CameraWifiHelper.MODE_OFF ? "Off" : "On";
             case ROW_SRV_MODE:
                 return serverPreferredMode == CameraWifiHelper.MODE_HOTSPOT ? "Hotspot (AP)" : "Wi-Fi LAN";
-            case ROW_SRV_SSID:
-                return serverSsid;
-            case ROW_SRV_PASS:
-                return serverPass;
-            case ROW_SRV_URL:
+            case ROW_SRV_SYNC:
+                return serverAutoSync ? "Auto (JPG)" : "Off";
+            case ROW_SRV_BATT_GUARD:
+                return serverBatteryGuard ? "On (<15%)" : "Off";
+            case ROW_SRV_QR:
                 return serverUrlLabel();
             default:
                 return "-";
@@ -3743,8 +4595,9 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         else if (menuRow >= ROW_HALATION && menuRow <= ROW_SIZE) hint = "Added after the shot to a copy in ALPHASIM/DEV";
         else if (menuRow == ROW_SRV_TOGGLE) hint = "\u25c0/\u25b6 / Centre: On / Off File Server";
         else if (menuRow == ROW_SRV_MODE) hint = "\u25c0/\u25b6: Pilih Hotspot (AP) / Wi-Fi LAN";
-        else if (menuRow == ROW_SRV_URL) hint = "Centre: QR Code Web URL";
-        else if (menuRow == ROW_SRV_SSID || menuRow == ROW_SRV_PASS) hint = "Info Wi-Fi File Server";
+        else if (menuRow == ROW_SRV_SYNC) hint = "\u25c0/\u25b6 / Centre: Auto-Sync JPG ke HP/Laptop";
+        else if (menuRow == ROW_SRV_BATT_GUARD) hint = "\u25c0/\u25b6 / Centre: Jeda Auto-Sync saat <15%";
+        else if (menuRow == ROW_SRV_QR) hint = "Centre: QR Wi-Fi & Web URL";
         else hint = "Dials: tab   \u25b2/\u25bc: row   \u25c0/\u25b6/Wheel: change   Fn: close";
 
         menuView.updateState(menuTab, menuTabRow < 0, tabRows.length, menuTabRow,
@@ -3754,7 +4607,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
     private static boolean isNoArrowRow(int row) {
         return row == ROW_LUT_DELETE || row == ROW_BRAND_DELETE || row == ROW_BUILTIN_RESTORE
                 || row == ROW_FRAME_DELETE
-                || row == ROW_SRV_SSID || row == ROW_SRV_PASS || row == ROW_SRV_URL;
+                || row == ROW_SRV_QR;
     }
 
     private static String stars(FilmLibrary.Film f) {
@@ -4029,6 +4882,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             return;
         }
         handler.removeCallbacks(cancelAfRunnable);
+        handler.removeCallbacks(touchAfStopCRunnable);
         pendingCancelAf = false;
         try {
             camera.startFocusHold();
@@ -4054,6 +4908,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
 
     private final Runnable cancelAfRunnable = new Runnable() {
         public void run() {
+            aiTrackActive = false;
+            afWorking = false;
             if (s1Held || takingPicture || manualFocusHold) {
                 pendingCancelAf = takingPicture && !s1Held && !manualFocusHold;
                 return;
@@ -4088,7 +4944,10 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
 
     private void shoot() {
         if (camera == null || takingPicture) return;
+        aiTrackActive = false;
+        if (liveView != null) liveView.suspendNow();
         handler.removeCallbacks(cancelAfRunnable);
+        handler.removeCallbacks(touchAfStopCRunnable);
         pendingCancelAf = false;
         takingPicture = true;
         if (!focusHoldActive && afLocked && !isManualFocus() && (!isBurstDrive() || CameraEx.ParametersModifier.AUTO_FOCUS_MODE_AF_S.equals(afMode))) {
@@ -4106,6 +4965,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         } catch (Throwable t) {
             if (!manualFocusHold) stopFocusHoldSafe();
             takingPicture = false;
+            if (liveView != null) liveView.onShutterFinished(300L);
             log("burstableTakePicture failed: " + t);
         }
     }
@@ -4134,6 +4994,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             public void run() {
                 if (!keepBurst) {
                     takingPicture = false;
+                    if (liveView != null) liveView.onShutterFinished(450L);
                     if (pendingCancelAf || !s1Held) {
                         handler.removeCallbacks(cancelAfRunnable);
                         handler.post(cancelAfRunnable);
@@ -4181,15 +5042,24 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 } catch (IOException e) {
                     log("shot log failed: " + e);
                 }
+                List<File> addedJpegs = collectNewJpegs(dcim, newPhoto);
                 if (!needDevelop) {
                     knownJpeg = newestJpeg(dcim);
-                    if (newPhoto && fileServer != null) fileServer.invalidateMediaCache();
+                    if (fileServer != null) {
+                        for (int i = 0; i < addedJpegs.size(); i++) {
+                            File jf = addedJpegs.get(i);
+                            if (jf.length() > 0L) fileServer.notifyNewJpeg(jf, false);
+                        }
+                        if (newPhoto || !addedJpegs.isEmpty()) fileServer.invalidateMediaCache();
+                    }
                     return;
                 }
                 File jpeg = newestJpeg(dcim);
                 boolean fresh = jpeg != null && !jpeg.equals(knownJpeg);
                 knownJpeg = jpeg;
-                if ((fresh || newPhoto) && fileServer != null) fileServer.invalidateMediaCache();
+                if ((fresh || newPhoto || !addedJpegs.isEmpty()) && fileServer != null) {
+                    fileServer.invalidateMediaCache();
+                }
                 File source = fresh ? jpeg : newPhoto && newest.getName().toUpperCase().endsWith(".ARW") ? newest : null;
                 if (source != null) {
                     Develop.Options opt = new Develop.Options();
@@ -4209,6 +5079,73 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 }
             }
         }, "shot-log").start();
+    }
+
+    private void seedKnownJpegs(File dcim) {
+        synchronized (knownJpegPaths) {
+            if (knownJpegsSeeded) return;
+            File[] dirs = dcim.listFiles();
+            if (dirs != null) {
+                for (File d : dirs) {
+                    File[] files = d.listFiles();
+                    if (files == null) continue;
+                    for (File f : files) {
+                        String n = f.getName().toUpperCase();
+                        if (n.endsWith(".JPG") || n.endsWith(".JPEG")) {
+                            knownJpegPaths.add(f.getAbsolutePath());
+                        }
+                    }
+                }
+            }
+            knownJpegsSeeded = true;
+        }
+    }
+
+    private List<File> collectNewJpegs(File dcim, boolean newPhoto) {
+        List<File> fresh = new ArrayList<File>();
+        synchronized (knownJpegPaths) {
+            if (!knownJpegsSeeded) {
+                File keepLatest = newPhoto ? newestJpeg(dcim) : null;
+                String keepPath = keepLatest != null ? keepLatest.getAbsolutePath() : null;
+                File[] dirs = dcim.listFiles();
+                if (dirs != null) {
+                    for (File d : dirs) {
+                        File[] files = d.listFiles();
+                        if (files == null) continue;
+                        for (File f : files) {
+                            String n = f.getName().toUpperCase();
+                            if (!n.endsWith(".JPG") && !n.endsWith(".JPEG")) continue;
+                            String ap = f.getAbsolutePath();
+                            if (keepPath != null && keepPath.equals(ap)) continue;
+                            knownJpegPaths.add(ap);
+                        }
+                    }
+                }
+                knownJpegsSeeded = true;
+            }
+            File[] dirs = dcim.listFiles();
+            if (dirs != null) {
+                for (File d : dirs) {
+                    File[] files = d.listFiles();
+                    if (files == null) continue;
+                    for (File f : files) {
+                        String n = f.getName().toUpperCase();
+                        if (!n.endsWith(".JPG") && !n.endsWith(".JPEG")) continue;
+                        String ap = f.getAbsolutePath();
+                        if (!knownJpegPaths.contains(ap)) {
+                            knownJpegPaths.add(ap);
+                            fresh.add(f);
+                        }
+                    }
+                }
+            }
+        }
+        Collections.sort(fresh, new Comparator<File>() {
+            public int compare(File a, File b) {
+                return a.getName().compareToIgnoreCase(b.getName());
+            }
+        });
+        return fresh;
     }
 
     private static File newestJpeg(File dcim) {
@@ -4254,6 +5191,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             showMessage("Wait for the photo to finish saving");
             return;
         }
+        if (liveView != null) liveView.suspendNow();
         playFiles.clear();
         Cursor c = null;
         try {
@@ -4785,6 +5723,7 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         try {
             camera.getNormalCamera().setPreviewDisplay(surfaceHolder);
             camera.getNormalCamera().startPreview();
+            if (liveView != null) liveView.setCamera(camera);
         } catch (Throwable t) {
             log("preview failed: " + t);
         }
@@ -4854,6 +5793,28 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         }
         if (qrOpen) {
             switch (scan) {
+                case ScalarInput.ISV_KEY_LEFT:
+                case ScalarInput.ISV_DIAL_1_COUNTERCW:
+                case ScalarInput.ISV_DIAL_2_COUNTERCW:
+                case ScalarInput.ISV_DIAL_3_COUNTERCW:
+                case ScalarInput.ISV_DIAL_KURU_COUNTERCW: {
+                    int minP = hasWifiQr() ? 0 : 1;
+                    qrPage--;
+                    if (qrPage < minP) qrPage = 2;
+                    refreshQrPopup();
+                    return true;
+                }
+                case ScalarInput.ISV_KEY_RIGHT:
+                case ScalarInput.ISV_DIAL_1_CLOCKWISE:
+                case ScalarInput.ISV_DIAL_2_CLOCKWISE:
+                case ScalarInput.ISV_DIAL_3_CLOCKWISE:
+                case ScalarInput.ISV_DIAL_KURU_CLOCKWISE: {
+                    int minP = hasWifiQr() ? 0 : 1;
+                    qrPage++;
+                    if (qrPage > 2) qrPage = minP;
+                    refreshQrPopup();
+                    return true;
+                }
                 case ScalarInput.ISV_KEY_ENTER:
                 case ScalarInput.ISV_KEY_FN:
                 case ScalarInput.ISV_KEY_DELETE:
@@ -4987,13 +5948,10 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                     } else if (menuRow == ROW_SRV_TOGGLE) {
                         requestServerModeConfirm(serverMode == CameraWifiHelper.MODE_OFF
                                 ? serverPreferredMode : CameraWifiHelper.MODE_OFF);
-                    } else if (menuRow == ROW_SRV_MODE) {
+                    } else if (menuRow == ROW_SRV_MODE || menuRow == ROW_SRV_SYNC || menuRow == ROW_SRV_BATT_GUARD) {
                         menuChange(1);
-                    } else if (menuRow == ROW_SRV_URL) {
+                    } else if (menuRow == ROW_SRV_QR) {
                         openQrPopup();
-                    } else if (menuRow == ROW_SRV_SSID || menuRow == ROW_SRV_PASS) {
-                        refreshServerStatusAction();
-                        refreshMenu();
                     } else {
                         closeMenu();
                     }
@@ -5502,6 +6460,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
         int scale = bat.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
         if (level >= 0 && scale > 0) {
             batteryPct = Math.max(0, Math.min(100, (level * 100) / scale));
+            if (fileServer != null) fileServer.setBatteryPct(batteryPct);
+            if (serverMode != CameraWifiHelper.MODE_OFF) refreshServerBadge();
         }
     }
 
@@ -5759,6 +6719,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
             int savedPrefSrv = prefs.getInt("srv_pref_mode", CameraWifiHelper.MODE_HOTSPOT);
             serverPreferredMode = (savedPrefSrv == CameraWifiHelper.MODE_LAN)
                     ? CameraWifiHelper.MODE_LAN : CameraWifiHelper.MODE_HOTSPOT;
+            serverAutoSync = prefs.getBoolean("srv_auto_sync", true);
+            serverBatteryGuard = prefs.getBoolean("srv_batt_guard", false);
             cleanHud = prefs.getBoolean("clean_hud", false);
             savedKelvin = prefs.getInt("kelvin", 5500);
             applyFramingGuide();
@@ -5824,6 +6786,8 @@ public class AlphaSimActivity extends Activity implements SurfaceHolder.Callback
                 .putBoolean("fav_only", favOnly)
                 .putInt("framing_guide", framingGuideMode)
                 .putInt("srv_pref_mode", serverPreferredMode)
+                .putBoolean("srv_auto_sync", serverAutoSync)
+                .putBoolean("srv_batt_guard", serverBatteryGuard)
                 .putBoolean("clean_hud", cleanHud);
         if (sync) ed.commit();
         else ed.apply();

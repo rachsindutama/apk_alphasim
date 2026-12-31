@@ -36,6 +36,83 @@ public class CameraFileServer {
         boolean isBusy();
     }
 
+    public interface TransferListener {
+        void onTransferStateChanged(boolean activeStream, boolean pausedShooting, boolean pausedBattery);
+    }
+
+    public static class LiveFrame {
+        public final long seq;
+        public final byte[] jpeg;
+        public final int offset;
+        public final int length;
+
+        public LiveFrame(long seq, byte[] jpeg) {
+            this.seq = seq;
+            this.jpeg = jpeg;
+            this.offset = 0;
+            this.length = jpeg != null ? jpeg.length : 0;
+        }
+
+        public LiveFrame(long seq, byte[] buf, int offset, int length) {
+            this.seq = seq;
+            this.jpeg = buf;
+            this.offset = offset;
+            this.length = length;
+        }
+    }
+
+    public interface LiveViewProvider {
+        byte[] getLatestFrame();
+
+        LiveFrame waitForFrame(long afterSeq, long timeoutMs);
+
+        LiveFrame copyNextFrame(long afterSeq, long timeoutMs, byte[] reusableDst);
+
+        void touch();
+
+        void setFastMode(boolean fast);
+
+        String buildStatusJson();
+
+        boolean isPaused();
+
+        void stop();
+    }
+
+    public interface RemoteControlListener {
+        boolean onRemoteShoot();
+
+        String onRemoteTouchFocus(float nx, float ny);
+
+        String onRemoteTrackFocus(float nx, float ny, boolean start);
+
+        String onRemoteToggleRecord();
+
+        int getRecordingSeconds();
+
+        boolean onRemoteCancelFocus();
+    }
+
+    public static class FeedEntry {
+        public final long seq;
+        public final String relPath;
+        public final String name;
+        public final long size;
+        public final long modified;
+        public final String kind;
+        public final boolean isDev;
+
+        FeedEntry(long seq, String relPath, String name, long size, long modified, String kind, boolean isDev) {
+            this.seq = seq;
+            this.relPath = relPath;
+            this.name = name;
+            this.size = size;
+            this.modified = modified;
+            this.kind = kind;
+            this.isDev = isDev;
+        }
+    }
+
     public static class MediaEntry {
         public final String relPath;
         public final String name;
@@ -60,7 +137,7 @@ public class CameraFileServer {
             "PRIVATE/AVCHD/BDMV/STREAM"
     };
 
-    private static final int MAX_WORKERS = 3;
+    private static final int MAX_WORKERS = 5;
     private static final int MAX_QUEUED = 32;
     private static final int SOCKET_TIMEOUT_MS = 15000;
     private static final int STREAM_BUF_SIZE = 32768;
@@ -69,6 +146,11 @@ public class CameraFileServer {
     private static final int EXIF_READ_LIMIT = 65536;
     private static final int THUMB_TARGET_PX = 240;
     private static final long LIST_CACHE_MS = 1500L;
+    private static final int MAX_FEED_ENTRIES = 64;
+    private static final long SHOOT_COOLDOWN_MS = 1500L;
+    private static final int BATTERY_GUARD_MIN_PCT = 15;
+    private static final int MAX_CONCURRENT_FILE_STREAMS = 1;
+    private static final long STREAM_SLOT_WAIT_MS = 1200L;
 
     private final File cardRoot;
     private final File customFramesDir;
@@ -78,7 +160,11 @@ public class CameraFileServer {
     private final Object cacheLock = new Object();
     private final Object listLock = new Object();
     private final Object queueLock = new Object();
+    private final Object feedLock = new Object();
+    private final Object streamSlotLock = new Object();
+    private final Object stateNotifyLock = new Object();
     private final ArrayDeque<Socket> socketQueue = new ArrayDeque<Socket>(MAX_QUEUED);
+    private final ArrayDeque<FeedEntry> feedRing = new ArrayDeque<FeedEntry>(MAX_FEED_ENTRIES);
 
     private final LinkedHashMap<String, byte[]> thumbCache = new LinkedHashMap<String, byte[]>(MAX_THUMB_CACHE, 0.75f, true) {
         @Override
@@ -87,6 +173,7 @@ public class CameraFileServer {
         }
     };
 
+    private volatile String cardRootCanon = "";
     private volatile String[] canonicalRoots = new String[0];
     private volatile byte[] cachedListJson;
     private volatile long cachedListAt;
@@ -97,6 +184,152 @@ public class CameraFileServer {
     private volatile int boundPort;
     private volatile int lastMediaCount;
     private volatile String activeFrameId = "none";
+    private volatile boolean autoSyncEnabled = true;
+    private volatile boolean batteryGuardEnabled = false;
+    private volatile int batteryPct = -1;
+    private volatile long lastBusyUptimeMs = 0L;
+    private volatile TransferListener transferListener;
+    private volatile LiveViewProvider liveViewProvider;
+    private volatile RemoteControlListener remoteControlListener;
+    private volatile int liveStreamGen = 0;
+    private volatile int activeLiveStreams = 0;
+    private int activeFileStreams = 0;
+
+    public void setLiveViewProvider(LiveViewProvider provider) {
+        this.liveViewProvider = provider;
+    }
+
+    public void setRemoteControlListener(RemoteControlListener listener) {
+        this.remoteControlListener = listener;
+    }
+    private long feedSeq = 0L;
+    private boolean lastNotifiedActive = false;
+    private boolean lastNotifiedBusy = false;
+    private boolean lastNotifiedBatt = false;
+
+    public void setAutoSyncEnabled(boolean enabled) {
+        this.autoSyncEnabled = enabled;
+        emitTransferState();
+    }
+
+    public boolean isAutoSyncEnabled() {
+        return autoSyncEnabled;
+    }
+
+    public void setBatteryGuardEnabled(boolean enabled) {
+        this.batteryGuardEnabled = enabled;
+        emitTransferState();
+    }
+
+    public boolean isBatteryGuardEnabled() {
+        return batteryGuardEnabled;
+    }
+
+    public void setBatteryPct(int pct) {
+        this.batteryPct = pct;
+        emitTransferState();
+    }
+
+    public void setTransferListener(TransferListener l) {
+        this.transferListener = l;
+        if (l != null) {
+            boolean active;
+            synchronized (streamSlotLock) {
+                active = activeFileStreams > 0;
+            }
+            boolean busy = isCameraCoolingOrBusy();
+            boolean batt = isBatteryGuardPaused();
+            synchronized (stateNotifyLock) {
+                lastNotifiedActive = active;
+                lastNotifiedBusy = busy;
+                lastNotifiedBatt = batt;
+            }
+            l.onTransferStateChanged(active, busy, batt);
+        }
+    }
+
+    public boolean isBatteryGuardPaused() {
+        return batteryGuardEnabled && batteryPct > 0 && batteryPct < BATTERY_GUARD_MIN_PCT;
+    }
+
+    private boolean isCameraCoolingOrBusy() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (pauseCheck != null && pauseCheck.isBusy()) {
+            lastBusyUptimeMs = now;
+            return true;
+        }
+        long last = lastBusyUptimeMs;
+        return last > 0L && (now - last) < SHOOT_COOLDOWN_MS;
+    }
+
+    private void emitTransferState() {
+        TransferListener l = transferListener;
+        if (l == null) return;
+        boolean active;
+        synchronized (streamSlotLock) {
+            active = activeFileStreams > 0;
+        }
+        boolean busy = isCameraCoolingOrBusy();
+        boolean batt = isBatteryGuardPaused();
+        boolean changed;
+        synchronized (stateNotifyLock) {
+            changed = (active != lastNotifiedActive) || (busy != lastNotifiedBusy) || (batt != lastNotifiedBatt);
+            if (changed) {
+                lastNotifiedActive = active;
+                lastNotifiedBusy = busy;
+                lastNotifiedBatt = batt;
+            }
+        }
+        if (changed) {
+            l.onTransferStateChanged(active, busy, batt);
+        }
+    }
+
+    public boolean notifyNewJpeg(File file, boolean isDev) {
+        if (!existsFile(file)) return false;
+        String name = file.getName();
+        if (!"photo".equals(mediaKind(name))) return false;
+        long sz = file.length();
+        if (sz <= 0L) return false;
+        String rootCanon = cardRootCanon;
+        if (rootCanon == null || rootCanon.length() == 0) {
+            rootCanon = buildCardRootCanon();
+            cardRootCanon = rootCanon;
+        }
+        String relPath;
+        try {
+            String canon = file.getCanonicalPath();
+            if (rootCanon.length() == 0 || !canon.startsWith(rootCanon)) return false;
+            relPath = canon.substring(rootCanon.length()).replace('\\', '/');
+        } catch (IOException e) {
+            return false;
+        }
+        if (resolveAllowedMedia(relPath) == null) return false;
+        long mod = file.lastModified();
+        synchronized (feedLock) {
+            FeedEntry tail = feedRing.peekLast();
+            if (tail != null && tail.relPath.equals(relPath) && tail.size == sz) {
+                return false;
+            }
+            long seq = ++feedSeq;
+            feedRing.addLast(new FeedEntry(seq, relPath, name, sz, mod, "photo", isDev));
+            while (feedRing.size() > MAX_FEED_ENTRIES) {
+                feedRing.pollFirst();
+            }
+        }
+        invalidateMediaCache();
+        return true;
+    }
+
+    private String buildCardRootCanon() {
+        try {
+            String canon = cardRoot.getCanonicalPath();
+            if (!canon.endsWith(File.separator)) canon += File.separator;
+            return canon;
+        } catch (IOException e) {
+            return "";
+        }
+    }
 
     public void setActiveFrame(String frameId) {
         if (frameId != null && frameId.startsWith("custom:")) {
@@ -135,10 +368,61 @@ public class CameraFileServer {
     }
 
     private String buildConfigJson() {
-        StringBuilder sb = new StringBuilder(128);
+        StringBuilder sb = new StringBuilder(160);
         sb.append("{\"frame\":\"");
         appendJsonEscaped(sb, activeFrameId);
-        sb.append("\"}");
+        sb.append("\",\"autoSync\":").append(autoSyncEnabled);
+        sb.append(",\"batteryGuard\":").append(batteryGuardEnabled);
+        sb.append(",\"syncType\":\"jpg\"}");
+        return sb.toString();
+    }
+
+    private String buildFeedJson(boolean initOnly, long sinceSeq) {
+        boolean busy = isCameraCoolingOrBusy();
+        boolean battPaused = isBatteryGuardPaused();
+        boolean syncOn = autoSyncEnabled;
+        String state = !syncOn ? "off" : busy ? "paused_shooting" : battPaused ? "paused_battery" : "idle";
+        int active;
+        synchronized (streamSlotLock) {
+            active = activeFileStreams;
+        }
+        StringBuilder sb = new StringBuilder(256);
+        long curSeq;
+        List<FeedEntry> matched = null;
+        synchronized (feedLock) {
+            curSeq = feedSeq;
+            if (!initOnly && syncOn && !feedRing.isEmpty()) {
+                matched = new ArrayList<FeedEntry>(feedRing.size());
+                for (FeedEntry e : feedRing) {
+                    if (e.seq > sinceSeq) matched.add(e);
+                }
+            }
+        }
+        sb.append("{\"seq\":").append(curSeq);
+        sb.append(",\"autoSync\":").append(syncOn);
+        sb.append(",\"syncType\":\"jpg\"");
+        sb.append(",\"state\":\"").append(state).append('"');
+        sb.append(",\"busy\":").append(busy);
+        sb.append(",\"battery\":").append(batteryPct);
+        sb.append(",\"batteryGuard\":").append(batteryGuardEnabled);
+        sb.append(",\"activeTransfers\":").append(active);
+        sb.append(",\"items\":[");
+        if (matched != null) {
+            for (int i = 0; i < matched.size(); i++) {
+                FeedEntry e = matched.get(i);
+                if (i > 0) sb.append(',');
+                sb.append("{\"seq\":").append(e.seq);
+                sb.append(",\"p\":\"");
+                appendJsonEscaped(sb, e.relPath);
+                sb.append("\",\"n\":\"");
+                appendJsonEscaped(sb, e.name);
+                sb.append("\",\"s\":").append(e.size);
+                sb.append(",\"t\":").append(e.modified);
+                sb.append(",\"k\":\"").append(e.kind).append('"');
+                sb.append(",\"dev\":").append(e.isDev).append('}');
+            }
+        }
+        sb.append("]}");
         return sb.toString();
     }
 
@@ -173,7 +457,9 @@ public class CameraFileServer {
         if (ss == null) {
             throw lastErr != null ? lastErr : new IOException("Could not bind HTTP port");
         }
+        cardRootCanon = buildCardRootCanon();
         canonicalRoots = buildCanonicalRoots();
+        lastBusyUptimeMs = 0L;
         serverSocket = ss;
         running = true;
 
@@ -182,7 +468,7 @@ public class CameraFileServer {
             final int workerIdx = i;
             Thread w = new Thread(new Runnable() {
                 public void run() {
-                    setBackgroundPriority();
+                    setControlPriority();
                     byte[] reusableBuf = new byte[STREAM_BUF_SIZE];
                     while (running) {
                         Socket client = null;
@@ -209,7 +495,7 @@ public class CameraFileServer {
                 }
             }, "srv-worker-" + workerIdx);
             w.setDaemon(true);
-            w.setPriority(Thread.MIN_PRIORITY);
+            w.setPriority(Thread.NORM_PRIORITY);
             w.start();
             pool[i] = w;
         }
@@ -218,7 +504,7 @@ public class CameraFileServer {
         final ServerSocket activeSocket = ss;
         acceptThread = new Thread(new Runnable() {
             public void run() {
-                setBackgroundPriority();
+                setControlPriority();
                 while (running) {
                     try {
                         Socket client = activeSocket.accept();
@@ -246,12 +532,17 @@ public class CameraFileServer {
             }
         }, "file-server-accept");
         acceptThread.setDaemon(true);
-        acceptThread.setPriority(Thread.MIN_PRIORITY);
+        acceptThread.setPriority(Thread.NORM_PRIORITY);
         acceptThread.start();
     }
 
     public synchronized void stop() {
         running = false;
+        liveStreamGen++;
+        LiveViewProvider lvp = liveViewProvider;
+        if (lvp != null) {
+            try { lvp.stop(); } catch (Throwable ignored) {}
+        }
         ServerSocket ss = serverSocket;
         serverSocket = null;
         boundPort = 0;
@@ -264,12 +555,20 @@ public class CameraFileServer {
             }
             queueLock.notifyAll();
         }
+        synchronized (streamSlotLock) {
+            activeFileStreams = 0;
+            streamSlotLock.notifyAll();
+        }
+        synchronized (feedLock) {
+            feedRing.clear();
+        }
         workers = null;
         acceptThread = null;
         invalidateMediaCache();
         synchronized (cacheLock) {
             thumbCache.clear();
         }
+        emitTransferState();
     }
 
     public boolean isRunning() {
@@ -411,16 +710,192 @@ public class CameraFileServer {
             writeHeaders(out, 200, "OK", "text/html; charset=utf-8", INDEX_HTML_BYTES.length, "Cache-Control: no-cache\r\n");
             if (!isHead) out.write(INDEX_HTML_BYTES);
             out.flush();
-        } else if ("/api/list".equals(path)) {
+        } else if ("/live".equals(path) || "/live.html".equals(path)) {
+            writeHeaders(out, 200, "OK", "text/html; charset=utf-8", LIVE_HTML_BYTES.length, "Cache-Control: no-cache\r\n");
+            if (!isHead) out.write(LIVE_HTML_BYTES);
+            out.flush();
+        } else if ("/api/gallery/list".equals(path) || "/api/list".equals(path)) {
             boolean fresh = "1".equals(queryParam(query, "fresh"));
             byte[] json = getListJsonBytes(fresh);
             writeHeaders(out, 200, "OK", "application/json; charset=utf-8", json.length, "Cache-Control: no-cache\r\n");
             if (!isHead) out.write(json);
             out.flush();
-        } else if ("/api/config".equals(path)) {
+        } else if ("/api/gallery/config".equals(path) || "/api/config".equals(path)) {
             byte[] json = buildConfigJson().getBytes("UTF-8");
             writeHeaders(out, 200, "OK", "application/json; charset=utf-8", json.length, "Cache-Control: no-cache\r\n");
             if (!isHead) out.write(json);
+            out.flush();
+        } else if ("/api/sync/feed".equals(path) || "/api/feed".equals(path)) {
+            boolean initOnly = "1".equals(queryParam(query, "init"));
+            long sinceSeq = 0L;
+            String sinceStr = queryParam(query, "since");
+            if (sinceStr != null && sinceStr.length() > 0) {
+                try {
+                    sinceSeq = Long.parseLong(sinceStr);
+                } catch (NumberFormatException ignored) {
+                    sinceSeq = 0L;
+                }
+            }
+            byte[] json = buildFeedJson(initOnly, sinceSeq).getBytes("UTF-8");
+            writeHeaders(out, 200, "OK", "application/json; charset=utf-8", json.length, "Cache-Control: no-cache\r\n");
+            if (!isHead) out.write(json);
+            out.flush();
+        } else if ("/api/live/status".equals(path)) {
+            LiveViewProvider lvp = liveViewProvider;
+            String stJson = lvp != null ? lvp.buildStatusJson() : "{\"active\":false,\"paused\":false,\"engine\":\"off\",\"fps\":0,\"frames\":0,\"w\":0,\"h\":0,\"error\":\"\"}";
+            byte[] json = stJson.getBytes("UTF-8");
+            writeHeaders(out, 200, "OK", "application/json; charset=utf-8", json.length, "Cache-Control: no-store\r\n");
+            if (!isHead) out.write(json);
+            out.flush();
+        } else if ("/api/camera/shoot".equals(path) || "/api/shoot".equals(path)) {
+            RemoteControlListener rcl = remoteControlListener;
+            if (rcl == null) {
+                byte[] json = "{\"ok\":false,\"reason\":\"unavailable\"}".getBytes("UTF-8");
+                writeHeaders(out, 503, "Service Unavailable", "application/json; charset=utf-8", json.length, "Cache-Control: no-store\r\n");
+                if (!isHead) out.write(json);
+                out.flush();
+                return;
+            }
+            boolean ok = rcl.onRemoteShoot();
+            byte[] json = (ok ? "{\"ok\":true}" : "{\"ok\":false,\"reason\":\"busy\"}").getBytes("UTF-8");
+            writeHeaders(out, 200, "OK", "application/json; charset=utf-8", json.length, "Cache-Control: no-store\r\n");
+            if (!isHead) out.write(json);
+            out.flush();
+        } else if ("/api/camera/focus".equals(path) || "/api/focus".equals(path)) {
+            RemoteControlListener rcl = remoteControlListener;
+            if (rcl == null) {
+                byte[] json = "{\"ok\":false,\"locked\":false,\"reason\":\"unavailable\"}".getBytes("UTF-8");
+                writeHeaders(out, 503, "Service Unavailable", "application/json; charset=utf-8", json.length, "Cache-Control: no-store\r\n");
+                if (!isHead) out.write(json);
+                out.flush();
+                return;
+            }
+            float nx = 0.5f;
+            float ny = 0.5f;
+            try {
+                String xs = queryParam(query, "x");
+                String ys = queryParam(query, "y");
+                if (xs != null && xs.length() > 0) nx = Float.parseFloat(xs);
+                if (ys != null && ys.length() > 0) ny = Float.parseFloat(ys);
+                if (Float.isNaN(nx) || Float.isInfinite(nx) || Float.isNaN(ny) || Float.isInfinite(ny)) {
+                    throw new NumberFormatException("bad coords");
+                }
+            } catch (NumberFormatException e) {
+                byte[] json = "{\"ok\":false,\"locked\":false,\"reason\":\"bad_coords\"}".getBytes("UTF-8");
+                writeHeaders(out, 400, "Bad Request", "application/json; charset=utf-8", json.length, "Cache-Control: no-store\r\n");
+                if (!isHead) out.write(json);
+                out.flush();
+                return;
+            }
+            String resJson = rcl.onRemoteTouchFocus(nx, ny);
+            if (resJson == null || resJson.length() == 0) resJson = "{\"ok\":false,\"locked\":false,\"reason\":\"error\"}";
+            byte[] json = resJson.getBytes("UTF-8");
+            writeHeaders(out, 200, "OK", "application/json; charset=utf-8", json.length, "Cache-Control: no-store\r\n");
+            if (!isHead) out.write(json);
+            out.flush();
+        } else if ("/api/camera/track".equals(path) || "/api/track".equals(path)) {
+            RemoteControlListener rcl = remoteControlListener;
+            if (rcl == null) {
+                byte[] json = "{\"ok\":false,\"reason\":\"unavailable\"}".getBytes("UTF-8");
+                writeHeaders(out, 503, "Service Unavailable", "application/json; charset=utf-8", json.length, "Cache-Control: no-store\r\n");
+                if (!isHead) out.write(json);
+                out.flush();
+                return;
+            }
+            float nx = 0.5f;
+            float ny = 0.5f;
+            boolean start = "1".equals(queryParam(query, "start"));
+            try {
+                String xs = queryParam(query, "x");
+                String ys = queryParam(query, "y");
+                if (xs != null && xs.length() > 0) nx = Float.parseFloat(xs);
+                if (ys != null && ys.length() > 0) ny = Float.parseFloat(ys);
+                if (Float.isNaN(nx) || Float.isInfinite(nx) || Float.isNaN(ny) || Float.isInfinite(ny)) {
+                    throw new NumberFormatException("bad coords");
+                }
+            } catch (NumberFormatException e) {
+                byte[] json = "{\"ok\":false,\"reason\":\"bad_coords\"}".getBytes("UTF-8");
+                writeHeaders(out, 400, "Bad Request", "application/json; charset=utf-8", json.length, "Cache-Control: no-store\r\n");
+                if (!isHead) out.write(json);
+                out.flush();
+                return;
+            }
+            String resJson = rcl.onRemoteTrackFocus(nx, ny, start);
+            if (resJson == null || resJson.length() == 0) resJson = "{\"ok\":false,\"reason\":\"error\"}";
+            byte[] json = resJson.getBytes("UTF-8");
+            writeHeaders(out, 200, "OK", "application/json; charset=utf-8", json.length, "Cache-Control: no-store\r\n");
+            if (!isHead) out.write(json);
+            out.flush();
+        } else if ("/api/camera/record".equals(path) || "/api/record".equals(path)) {
+            RemoteControlListener rcl = remoteControlListener;
+            if (rcl == null) {
+                byte[] json = "{\"ok\":false,\"reason\":\"unavailable\"}".getBytes("UTF-8");
+                writeHeaders(out, 503, "Service Unavailable", "application/json; charset=utf-8", json.length, "Cache-Control: no-store\r\n");
+                if (!isHead) out.write(json);
+                out.flush();
+                return;
+            }
+            String resJson = rcl.onRemoteToggleRecord();
+            if (resJson == null || resJson.length() == 0) resJson = "{\"ok\":false,\"reason\":\"error\"}";
+            byte[] json = resJson.getBytes("UTF-8");
+            writeHeaders(out, 200, "OK", "application/json; charset=utf-8", json.length, "Cache-Control: no-store\r\n");
+            if (!isHead) out.write(json);
+            out.flush();
+        } else if ("/api/camera/focus/cancel".equals(path) || "/api/focus/cancel".equals(path)) {
+            RemoteControlListener rcl = remoteControlListener;
+            boolean ok = rcl != null && rcl.onRemoteCancelFocus();
+            byte[] json = (ok ? "{\"ok\":true}" : "{\"ok\":false}").getBytes("UTF-8");
+            writeHeaders(out, 200, "OK", "application/json; charset=utf-8", json.length, "Cache-Control: no-store\r\n");
+            if (!isHead) out.write(json);
+            out.flush();
+        } else if ("/live/stream".equals(path) || "/live.mjpg".equals(path)) {
+            LiveViewProvider lvp = liveViewProvider;
+            if (lvp == null) {
+                byte[] body = "Live View unavailable".getBytes("UTF-8");
+                writeHeaders(out, 503, "Service Unavailable", "text/plain; charset=utf-8", body.length,
+                        "Cache-Control: no-store\r\nX-Live-State: unavailable\r\nRetry-After: 2\r\n");
+                if (!isHead) out.write(body);
+                out.flush();
+                return;
+            }
+            String qMode = queryParam(query, "q");
+            if ("hd".equals(qMode)) lvp.setFastMode(false);
+            else if ("fast".equals(qMode)) lvp.setFastMode(true);
+            writeHeaders(out, 200, "OK", "multipart/x-mixed-replace; boundary=alphasim", -1,
+                    "Cache-Control: no-store, no-cache, must-revalidate\r\nPragma: no-cache\r\n");
+            out.flush();
+            if (isHead) return;
+            try { socket.setSendBufferSize(32768); } catch (Throwable ignored) {}
+            serveMjpegStream(socket.getOutputStream(), lvp);
+        } else if ("/live/frame".equals(path) || "/live.jpg".equals(path)) {
+            LiveViewProvider lvp = liveViewProvider;
+            if (lvp == null) {
+                byte[] body = "Live View unavailable".getBytes("UTF-8");
+                writeHeaders(out, 503, "Service Unavailable", "text/plain; charset=utf-8", body.length,
+                        "Cache-Control: no-store\r\nX-Live-State: unavailable\r\nRetry-After: 2\r\n");
+                if (!isHead) out.write(body);
+                out.flush();
+                return;
+            }
+            if (lvp.isPaused()) {
+                byte[] body = "Live View paused".getBytes("UTF-8");
+                writeHeaders(out, 503, "Service Unavailable", "text/plain; charset=utf-8", body.length,
+                        "Cache-Control: no-store\r\nX-Live-State: paused\r\nRetry-After: 1\r\n");
+                if (!isHead) out.write(body);
+                out.flush();
+                return;
+            }
+            byte[] jpg = lvp.getLatestFrame();
+            if (jpg == null || jpg.length == 0) {
+                byte[] body = "Live View starting".getBytes("UTF-8");
+                writeHeaders(out, 503, "Service Unavailable", "text/plain; charset=utf-8", body.length,
+                        "Cache-Control: no-store\r\nX-Live-State: starting\r\nRetry-After: 1\r\n");
+                if (!isHead) out.write(body);
+                out.flush();
+                return;
+            }
+            writeHeaders(out, 200, "OK", "image/jpeg", jpg.length, "Cache-Control: no-store, no-cache\r\n");
+            if (!isHead) out.write(jpg);
             out.flush();
         } else if ("/frame".equals(path)) {
             String fname = queryParam(query, "f");
@@ -433,7 +908,7 @@ public class CameraFileServer {
                 sendText(out, 403, "Forbidden", "text/plain; charset=utf-8", "Forbidden");
                 return;
             }
-            serveFile(out, target, null, false, isHead, streamBuf);
+            serveFile(out, target, null, false, isHead, false, false, streamBuf);
         } else if ("/thumb".equals(path)) {
             String rel = queryParam(query, "p");
             File target = resolveAllowedMedia(rel);
@@ -445,14 +920,53 @@ public class CameraFileServer {
         } else if ("/file".equals(path)) {
             String rel = queryParam(query, "p");
             boolean download = "1".equals(queryParam(query, "dl"));
+            boolean isSyncReq = "1".equals(queryParam(query, "sync"));
             File target = resolveAllowedMedia(rel);
             if (target == null) {
                 sendText(out, 403, "Forbidden", "text/plain; charset=utf-8", "Forbidden");
                 return;
             }
-            serveFile(out, target, rangeHeader, download, isHead, streamBuf);
+            serveFile(out, target, rangeHeader, download, isHead, true, isSyncReq, streamBuf);
         } else {
             sendText(out, 404, "Not Found", "text/plain; charset=utf-8", "Not found");
+        }
+    }
+
+    private void serveMjpegStream(OutputStream rawOut, LiveViewProvider lvp) {
+        final int myGen = ++liveStreamGen;
+        activeLiveStreams++;
+        long lastSeq = 0L;
+        byte[] txBuf = new byte[65536];
+        byte[] endLine = "\r\n".getBytes();
+        try {
+            while (running && myGen >= liveStreamGen - 1) {
+                lvp.touch();
+                if (lvp.isPaused()) {
+                    try { Thread.sleep(40); } catch (InterruptedException ignored) { break; }
+                    continue;
+                }
+                LiveFrame frame = lvp.copyNextFrame(lastSeq, 400L, txBuf);
+                if (frame == null || frame.jpeg == null || frame.length <= 0) {
+                    continue;
+                }
+                txBuf = frame.jpeg;
+                lastSeq = frame.seq;
+                RemoteControlListener rcl = remoteControlListener;
+                int recSec = rcl != null ? rcl.getRecordingSeconds() : -1;
+                String partHdr = (recSec >= 0)
+                        ? ("--alphasim\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                        + frame.length + "\r\nX-Rec: " + recSec + "\r\n\r\n")
+                        : ("--alphasim\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                        + frame.length + "\r\n\r\n");
+                rawOut.write(partHdr.getBytes("UTF-8"));
+                rawOut.write(frame.jpeg, frame.offset, frame.length);
+                rawOut.write(endLine);
+                rawOut.flush();
+            }
+        } catch (IOException ignored) {
+            // Client closed stream cleanly
+        } finally {
+            if (activeLiveStreams > 0) activeLiveStreams--;
         }
     }
 
@@ -641,92 +1155,151 @@ public class CameraFileServer {
     }
 
     private void yieldIfCameraBusy(int maxTicks) {
-        if (pauseCheck == null) return;
-        for (int i = 0; i < maxTicks && running && pauseCheck.isBusy(); i++) {
+        for (int i = 0; i < maxTicks && running && isCameraCoolingOrBusy(); i++) {
+            emitTransferState();
             try {
-                Thread.sleep(40);
+                Thread.sleep(100);
             } catch (InterruptedException ignored) {
                 break;
             }
         }
+        emitTransferState();
     }
 
-    private void serveFile(OutputStream out, File file, String rangeHeader, boolean download, boolean isHead, byte[] buf)
+    private void serveFile(OutputStream out, File file, String rangeHeader, boolean download, boolean isHead,
+                           boolean throttleSlot, boolean isSyncReq, byte[] buf)
             throws IOException {
-        long total = file.length();
-        String ctype = contentType(file.getName());
-        String extra = "Accept-Ranges: bytes\r\n";
-        if (download) {
-            String safeName = file.getName().replace("\"", "").replace("\r", "").replace("\n", "");
-            extra += "Content-Disposition: attachment; filename=\"" + safeName + "\"\r\n";
-        }
-        long start = 0;
-        long end = total > 0 ? total - 1 : 0;
-        boolean partial = false;
-        if (rangeHeader != null && rangeHeader.toLowerCase().startsWith("bytes=") && total > 0) {
-            String spec = rangeHeader.substring(6).trim();
-            int comma = spec.indexOf(',');
-            if (comma >= 0) spec = spec.substring(0, comma).trim();
-            int dash = spec.indexOf('-');
-            if (dash >= 0) {
-                String a = spec.substring(0, dash).trim();
-                String b = spec.substring(dash + 1).trim();
-                try {
-                    if (a.length() == 0 && b.length() > 0) {
-                        long suffix = Long.parseLong(b);
-                        start = Math.max(0, total - suffix);
-                        end = total - 1;
-                        partial = true;
-                    } else if (a.length() > 0) {
-                        start = Long.parseLong(a);
-                        end = b.length() > 0 ? Math.min(total - 1, Long.parseLong(b)) : total - 1;
-                        partial = true;
-                    }
-                } catch (NumberFormatException ignored) {
-                    partial = false;
-                }
-            }
-            if (partial && (start < 0 || start >= total || start > end)) {
-                writeHeaders(out, 416, "Requested Range Not Satisfiable", "text/plain; charset=utf-8", 0,
-                        "Content-Range: bytes */" + total + "\r\n");
-                out.flush();
-                return;
-            }
-        }
-
-        long len = total == 0 ? 0 : (end - start + 1);
-        if (partial) {
-            extra += "Content-Range: bytes " + start + "-" + end + "/" + total + "\r\n";
-            writeHeaders(out, 206, "Partial Content", ctype, len, extra);
-        } else {
-            writeHeaders(out, 200, "OK", ctype, len, extra);
-        }
-        if (isHead || len == 0) {
+        if (isSyncReq && isBatteryGuardPaused()) {
+            emitTransferState();
+            byte[] body = "Battery guard active".getBytes("UTF-8");
+            writeHeaders(out, 503, "Service Unavailable", "text/plain; charset=utf-8", body.length, "Retry-After: 5\r\n");
+            if (!isHead) out.write(body);
             out.flush();
             return;
         }
-        FileInputStream fis = new FileInputStream(file);
-        try {
-            long skipLeft = start;
-            while (skipLeft > 0) {
-                long skipped = fis.skip(skipLeft);
-                if (skipped <= 0) break;
-                skipLeft -= skipped;
-            }
-            long remaining = len;
-            while (remaining > 0 && running) {
-                if (pauseCheck != null && pauseCheck.isBusy()) {
-                    try { Thread.sleep(40); } catch (InterruptedException ignored) {}
+        boolean slotAcquired = false;
+        if (throttleSlot && !isHead) {
+            long deadline = android.os.SystemClock.uptimeMillis() + STREAM_SLOT_WAIT_MS;
+            synchronized (streamSlotLock) {
+                while (running && activeFileStreams >= MAX_CONCURRENT_FILE_STREAMS) {
+                    long left = deadline - android.os.SystemClock.uptimeMillis();
+                    if (left <= 0L) break;
+                    try {
+                        streamSlotLock.wait(Math.min(left, 250L));
+                    } catch (InterruptedException ignored) {
+                        break;
+                    }
                 }
-                int want = (int) Math.min(buf.length, remaining);
-                int r = fis.read(buf, 0, want);
-                if (r < 0) break;
-                out.write(buf, 0, r);
-                remaining -= r;
+                if (running && activeFileStreams < MAX_CONCURRENT_FILE_STREAMS) {
+                    activeFileStreams++;
+                    slotAcquired = true;
+                }
             }
-            out.flush();
+            if (!slotAcquired) {
+                byte[] body = "Transfer slot busy, retry".getBytes("UTF-8");
+                writeHeaders(out, 503, "Service Unavailable", "text/plain; charset=utf-8", body.length, "Retry-After: 2\r\n");
+                out.write(body);
+                out.flush();
+                return;
+            }
+            emitTransferState();
+        }
+        try {
+            long total = file.length();
+            String ctype = contentType(file.getName());
+            String extra = "Accept-Ranges: bytes\r\n";
+            if (download) {
+                String safeName = file.getName().replace("\"", "").replace("\r", "").replace("\n", "");
+                extra += "Content-Disposition: attachment; filename=\"" + safeName + "\"\r\n";
+            }
+            long start = 0;
+            long end = total > 0 ? total - 1 : 0;
+            boolean partial = false;
+            if (rangeHeader != null && rangeHeader.toLowerCase().startsWith("bytes=") && total > 0) {
+                String spec = rangeHeader.substring(6).trim();
+                int comma = spec.indexOf(',');
+                if (comma >= 0) spec = spec.substring(0, comma).trim();
+                int dash = spec.indexOf('-');
+                if (dash >= 0) {
+                    String a = spec.substring(0, dash).trim();
+                    String b = spec.substring(dash + 1).trim();
+                    try {
+                        if (a.length() == 0 && b.length() > 0) {
+                            long suffix = Long.parseLong(b);
+                            start = Math.max(0, total - suffix);
+                            end = total - 1;
+                            partial = true;
+                        } else if (a.length() > 0) {
+                            start = Long.parseLong(a);
+                            end = b.length() > 0 ? Math.min(total - 1, Long.parseLong(b)) : total - 1;
+                            partial = true;
+                        }
+                    } catch (NumberFormatException ignored) {
+                        partial = false;
+                    }
+                }
+                if (partial && (start < 0 || start >= total || start > end)) {
+                    writeHeaders(out, 416, "Requested Range Not Satisfiable", "text/plain; charset=utf-8", 0,
+                            "Content-Range: bytes */" + total + "\r\n");
+                    out.flush();
+                    return;
+                }
+            }
+
+            long len = total == 0 ? 0 : (end - start + 1);
+            if (partial) {
+                extra += "Content-Range: bytes " + start + "-" + end + "/" + total + "\r\n";
+                writeHeaders(out, 206, "Partial Content", ctype, len, extra);
+            } else {
+                writeHeaders(out, 200, "OK", ctype, len, extra);
+            }
+            if (isHead || len == 0) {
+                out.flush();
+                return;
+            }
+            FileInputStream fis = new FileInputStream(file);
+            setBackgroundPriority();
+            try {
+                long skipLeft = start;
+                while (skipLeft > 0) {
+                    long skipped = fis.skip(skipLeft);
+                    if (skipped <= 0) break;
+                    skipLeft -= skipped;
+                }
+                long remaining = len;
+                while (remaining > 0 && running) {
+                    while (running && isCameraCoolingOrBusy()) {
+                        emitTransferState();
+                        try { Thread.sleep(150); } catch (InterruptedException ignored) { break; }
+                    }
+                    if (!running) break;
+                    if (isSyncReq && isBatteryGuardPaused()) {
+                        emitTransferState();
+                        break;
+                    }
+                    int want = (int) Math.min(buf.length, remaining);
+                    int r = fis.read(buf, 0, want);
+                    if (r < 0) break;
+                    out.write(buf, 0, r);
+                    remaining -= r;
+                    if (activeLiveStreams > 0 && remaining > 0) {
+                        out.flush();
+                        try { Thread.sleep(18); } catch (InterruptedException ignored) { break; }
+                    }
+                }
+                out.flush();
+            } finally {
+                fis.close();
+                setControlPriority();
+            }
         } finally {
-            fis.close();
+            if (slotAcquired) {
+                synchronized (streamSlotLock) {
+                    if (activeFileStreams > 0) activeFileStreams--;
+                    streamSlotLock.notifyAll();
+                }
+                emitTransferState();
+            }
         }
     }
 
@@ -870,6 +1443,13 @@ public class CameraFileServer {
         } catch (IOException ignored) {
         } finally {
             closeQuiet(client);
+        }
+    }
+
+    private static void setControlPriority() {
+        try {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -1058,7 +1638,7 @@ public class CameraFileServer {
                     + "if(ir>fr){ch=im.height;cw=Math.round(im.height*fr);}else{cw=im.width;ch=Math.round(im.width/fr);}"
                     + "var cv=document.createElement('canvas');cv.width=cw;cv.height=ch;var cx=cv.getContext('2d');"
                     + "cx.fillStyle='#0a0a0a';cx.fillRect(0,0,cw,ch);"
-                    + "var exp=function(){var a=document.createElement('a');a.href=cv.toDataURL('image/jpeg',.94);a.download='framed_'+x.n;a.click();};"
+                    + "var exp=function(){var a=document.createElement('a');a.href=cv.toDataURL('image/jpeg',.94);a.download='framed_'+x.n;document.body.appendChild(a);a.click();document.body.removeChild(a);};"
                     + "if(fm.hole){var mi=new Image();mi.onload=function(){"
                     + "var tc=document.createElement('canvas');tc.width=cw;tc.height=ch;var tx=tc.getContext('2d');"
                     + "drawCover(tx,im,Math.round(fm.hole.x*cw),Math.round(fm.hole.y*ch),Math.round(fm.hole.w*cw),Math.round(fm.hole.h*ch));"
@@ -1076,7 +1656,66 @@ public class CameraFileServer {
                     + "Promise.all([pCfg,pList]).then(function(){syncFrameMeta(function(){draw();if(document.getElementById('lb').className==='on')op(cur);});});}"
                     + "load(0);</script></body></html>";
 
+    private static final String LIVE_HTML =
+            "<!doctype html><html lang='id'><head><meta charset='utf-8'>"
+                    + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                    + "<title>AlphaSim Live</title>"
+                    + "<style>"
+                    + "*{box-sizing:border-box}"
+                    + "html,body{margin:0;height:100%;background:#000;color:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;overflow:hidden}"
+                    + ".wrap{display:flex;flex-direction:column;height:100%}"
+                    + ".bar{padding:10px 14px;background:#0e0e0e;border-bottom:1px solid #222;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}"
+                    + ".left{display:flex;align-items:center;gap:10px;min-width:0}"
+                    + ".brand{font-size:14px;font-weight:600;color:#fff;white-space:nowrap}"
+                    + ".st{display:flex;align-items:center;gap:6px;font-size:12px;color:#b8b8b8;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+                    + ".dot{width:8px;height:8px;border-radius:50%;background:#555;flex-shrink:0}"
+                    + ".dot.ok{background:#4ade80}.dot.warn{background:#fbbf24}.dot.err{background:#f87171}"
+                    + ".acts{display:flex;gap:6px;flex-shrink:0}"
+                    + ".btn{background:#191919;border:1px solid #303030;color:#e5e5e5;border-radius:6px;padding:6px 11px;font-size:12px;font-weight:500;cursor:pointer}"
+                    + ".btn.on{background:#173326;border-color:#2f6f4f;color:#6ee7b7}"
+                    + ".btn.pause{background:#3b1416;border-color:#992e33;color:#ff8a8e}"
+                    + ".stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;background:#000;min-height:0}"
+                    + ".stage img.lv{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;display:block}"
+                    + ".stage img.fov{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;z-index:2;display:none}"
+                    + ".msg{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.72);color:#d4d4d4;font-size:12px;padding:6px 12px;border-radius:6px;max-width:92vw;text-align:center;display:none;z-index:3}"
+                    + ".msg.on{display:block}"
+                    + "</style></head><body><div class='wrap'>"
+                    + "<div class='bar'><div class='left'><span class='brand'>AlphaSim Live</span>"
+                    + "<span class='st'><span class='dot warn' id='dot'></span><span id='st'>Menghubungkan...</span></span></div>"
+                    + "<div class='acts'>"
+                    + "<button class='btn' id='bRun' onclick='toggleRun()'>Jeda</button>"
+                    + "<button class='btn' id='bFov' onclick='toggleFov()'>Bingkai: OFF</button>"
+                    + "<button class='btn' onclick='goFs()'>Layar Penuh</button>"
+                    + "</div></div>"
+                    + "<div class='stage' id='stage'><img id='img' class='lv' alt='Live View'>"
+                    + "<img id='fov' class='fov' alt=''><div class='msg' id='msg'></div></div>"
+                    + "</div><script>"
+                    + "var run=true,tm=null,frameUrl='',showFov=false;"
+                    + "function setUi(c,t,e){var d=document.getElementById('dot'),s=document.getElementById('st'),m=document.getElementById('msg');"
+                    + "d.className='dot'+(c?' '+c:'');s.textContent=t;if(e){m.textContent=e;m.className='msg on';}else{m.className='msg';}}"
+                    + "function startStream(){if(!run||document.hidden)return;setUi('ok','LIVE','');document.getElementById('img').src='/live/stream?t='+Date.now();}"
+                    + "function stopStream(){document.getElementById('img').removeAttribute('src');if(tm){clearTimeout(tm);tm=null;}}"
+                    + "function toggleRun(){run=!run;var b=document.getElementById('bRun');"
+                    + "if(run){b.textContent='Jeda';b.className='btn';startStream();}"
+                    + "else{b.textContent='Lanjut';b.className='btn pause';stopStream();setUi('','Dijeda','');}}"
+                    + "function applyFov(){var f=document.getElementById('fov'),b=document.getElementById('bFov');"
+                    + "if(showFov&&frameUrl){f.src=frameUrl;f.style.display='block';b.textContent='Bingkai: ON';b.className='btn on';}"
+                    + "else{f.style.display='none';b.textContent='Bingkai: OFF';b.className='btn';}}"
+                    + "function toggleFov(){showFov=!showFov;if(showFov&&!frameUrl){loadCfg(applyFov);}else{applyFov();}}"
+                    + "function loadCfg(cb){fetch('/api/config').then(function(r){return r.json();}).then(function(c){"
+                    + "var af=(c&&c.frame)?c.frame:'none';frameUrl=af.indexOf('custom:')===0?'/frame?f='+encodeURIComponent(af.slice(7)):'';if(cb)cb();}).catch(function(){if(cb)cb();});}"
+                    + "function goFs(){var el=document.getElementById('stage');if(el&&el.requestFullscreen)el.requestFullscreen();else if(el&&el.webkitRequestFullscreen)el.webkitRequestFullscreen();}"
+                    + "document.getElementById('img').onerror=function(){if(!run)return;"
+                    + "fetch('/api/live/status').then(function(r){return r.json();}).then(function(st){if(!run)return;"
+                    + "if(st&&st.paused)setUi('warn','Jeda: kamera memotret/rekam','');"
+                    + "else if(st&&st.engine==='unsupported')setUi('err','Live View tidak didukung',st.error||'');"
+                    + "else setUi('warn','Menyiapkan Live View...',st&&st.error?st.error:'');}).catch(function(){if(run)setUi('err','Koneksi terputus...','');});"
+                    + "if(tm)clearTimeout(tm);tm=setTimeout(startStream,700);};"
+                    + "document.addEventListener('visibilitychange',function(){if(document.hidden)stopStream();else if(run)startStream();});"
+                    + "loadCfg();startStream();</script></body></html>";
+
     private static final byte[] INDEX_HTML_BYTES = utf8(INDEX_HTML);
+    private static final byte[] LIVE_HTML_BYTES = utf8(LIVE_HTML);
     private static final byte[] VIDEO_THUMB_SVG_BYTES = utf8(VIDEO_THUMB_SVG);
     private static final byte[] RAW_THUMB_SVG_BYTES = utf8(RAW_THUMB_SVG);
     private static final byte[] PHOTO_THUMB_SVG_BYTES = utf8(PHOTO_THUMB_SVG);

@@ -546,7 +546,7 @@
                 android:ellipsize="end"
                 android:gravity="center"
                 android:includeFontPadding="false"
-                android:singleLine="true"
+                android:maxLines="2"
                 android:textColor="#CCFFFFFF"
                 android:textSize="12px"
                 android:textStyle="bold" />
